@@ -2170,23 +2170,64 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var d = OG.drawer({ title: 'Notificações', body:
       (pendL.length ? '<h4 class="mb12">Pendências</h4>' + pendL.map(function (x) { return '<div class="list-it" data-go="' + x[2] + '"><span class="dotst d-' + x[0] + '"></span><span style="flex:1">' + esc(x[1]) + '</span>' + ic('chevr', 'sm') + '</div>'; }).join('') + '<div class="xs muted mt8">Avisos também são enviados por e-mail/WhatsApp às ' + (S.config.horaEnvio || 7) + 'h, com ' + (S.config.antecedenciaDias || 1) + ' dia(s) de antecedência, quando ativados.</div><div style="height:18px"></div>' : '') +
       '<div class="row mb12"><h4 class="sp">Recentes</h4>' + (ns.some(function (n) { return !n.lida; }) ? '<button class="btn sm ghost" id="nAll">Marcar todas como lidas</button>' : '') + '</div>' +
-      (ns.length ? ns.map(function (n) {
-        var icn = { compartilhamento: 'share', critico: 'alert', protocolo: 'sliders', alerta: 'alert', intervencao: 'heartpulse' }[n.tipo] || 'bell';
-        return '<div class="list-it ' + (!n.lida && n.tipo === 'compartilhamento' ? 'shared-glow' : '') + '" data-n="' + n.id + '" style="' + (n.lida ? 'opacity:.7' : '') + '"><div class="ali ' + (n.tipo === 'critico' ? 'sev-critica' : n.tipo === 'compartilhamento' ? '' : 'sev-baixa') + '" ' + (n.tipo === 'compartilhamento' ? 'style="background:linear-gradient(135deg,#0A6A63,#2CC0A6);color:#fff"' : '') + '>' + ic(icn) + '</div><div style="flex:1;min-width:0"><b style="font-size:13.4px">' + esc(n.titulo) + '</b>' + (!n.lida ? ' <span class="dotst d-alterado"></span>' : '') + '<div class="small muted">' + esc(n.texto) + '</div><div class="xs muted">' + OG.rel(n.criadoEm) + '</div></div></div>';
+      (ns.length ? gruposNotif(ns).map(function (g) {
+        var itens = g.ns.map(function (n) {
+          var icn = { compartilhamento: 'share', critico: 'alert', protocolo: 'sliders', alerta: 'alert', intervencao: 'heartpulse', toxicidade: 'flask' }[n.tipo] || 'bell';
+          return '<div class="list-it ' + (!n.lida && n.tipo === 'compartilhamento' ? 'shared-glow' : '') + '" data-n="' + n.id + '" style="' + (n.lida ? 'opacity:.7' : '') + '"><div class="ali ' + (n.tipo === 'critico' || n.tipo === 'toxicidade' ? 'sev-critica' : n.tipo === 'compartilhamento' ? '' : 'sev-baixa') + '" ' + (n.tipo === 'compartilhamento' ? 'style="background:linear-gradient(135deg,#0A6A63,#2CC0A6);color:#fff"' : '') + '>' + ic(icn) + '</div><div style="flex:1;min-width:0"><b style="font-size:13.4px">' + esc(n.titulo) + '</b>' + (!n.lida ? ' <span class="dotst d-alterado"></span>' : '') + '<div class="small muted">' + esc(n.texto) + '</div><div class="xs muted">' + OG.rel(n.criadoEm) + '</div></div>' + ic('chevr', 'sm') + '</div>';
+        }).join('');
+        var nl = g.ns.filter(function (n) { return !n.lida; }).length;
+        if (!g.pid) return '<div class="pgc pgc-gen"><div class="pgc-h" style="cursor:default"><span class="pgc-av">' + ic('bell') + '</span><div><b>Gerais</b><small>Protocolos e avisos do sistema</small></div></div><div class="pgc-b">' + itens + '</div></div>';
+        return '<div class="pgc">' + (OG.cabPacienteHtml ? OG.cabPacienteHtml(g.p, g.pid, (nl ? '<span class="pgc-cnt s-alta">' + nl + '</span>' : '<span class="pgc-cnt">' + g.ns.length + '</span>'), g.tab) : '') + '<div class="pgc-b">' + itens + '</div></div>';
       }).join('') : OG.empty('bell', 'Sem notificações', '')) });
     $$('[data-go]', d.el).forEach(function (e) { e.onclick = function () { d.close(); OG.go(e.dataset.go); }; });
+    $$('[data-pgp]', d.el).forEach(function (h) {
+      h.onclick = function () {
+        var pid = h.dataset.pgp; if (!OG.get('pacientes', pid)) return;
+        d.close(); marcarLidas(ns.filter(function (n) { return !n.lida && pacDaNotif(n) === pid; }).map(function (n) { return n.id; }));
+        OG.go('paciente', { id: pid, tab: h.dataset.tab || 'geral' });
+      };
+    });
     $$('[data-n]', d.el).forEach(function (e) {
       e.onclick = function () {
         var n = OG.get('notificacoes', e.dataset.n); d.close(); marcarLidas([n.id]);
-        if (n.tipo === 'compartilhamento' && OG.get('pacientes', n.ref)) OG.go('paciente', { id: n.ref });
-        else if (n.tipo === 'toxicidade' && OG.get('pacientes', n.ref)) OG.go('paciente', { id: n.ref, tab: 'trat' });
-        else if ((n.tipo === 'critico' || n.tipo === 'alerta') && OG.get('alertas', n.ref)) OG.abrirAlerta(n.ref);
+        var pid = pacDaNotif(n), temPac = pid && OG.get('pacientes', pid);
+        if ((n.tipo === 'critico' || n.tipo === 'alerta') && OG.get('alertas', n.ref)) OG.abrirAlerta(n.ref);
+        else if (n.tipo === 'toxicidade' && temPac) OG.go('paciente', { id: pid, tab: 'trat' });
+        else if (n.tipo === 'intervencao' && temPac) OG.go('paciente', { id: pid, tab: 'plano' });
+        else if (temPac) OG.go('paciente', { id: pid });
         else if (n.tipo === 'protocolo') OG.go('protocolos', { tab: 'fluxo' });
         else if (n.tipo === 'intervencao') OG.go('plano');
+        else if (n.tipo === 'critico' || n.tipo === 'alerta') OG.go('alertas');
       };
     });
     var na = $('#nAll', d.el); if (na) na.onclick = function () { marcarLidas(ns.filter(function (n) { return !n.lida; }).map(function (n) { return n.id; })); d.close(); };
   };
+  /** Paciente a que a notificação se refere ('' quando é geral). */
+  function pacDaNotif(n) {
+    if (!n) return '';
+    if (n.tipo === 'compartilhamento' || n.tipo === 'toxicidade') return OG.get('pacientes', n.ref) ? n.ref : '';
+    if (n.tipo === 'critico' || n.tipo === 'alerta') { var a = OG.get('alertas', n.ref); return a ? a.pacienteId : ''; }
+    if (n.tipo === 'intervencao') { var i = OG.get('intervencoes', n.ref); return i ? i.pacienteId : ''; }
+    if (OG.get('pacientes', n.ref)) return n.ref;
+    return '';
+  }
+  OG.pacDaNotif = pacDaNotif;
+  /** Agrupa notificações por paciente: grupos com não lidas primeiro, depois os mais recentes; "Gerais" por último. */
+  function gruposNotif(ns) {
+    var m = {}, out = [];
+    ns.forEach(function (n) {
+      var pid = pacDaNotif(n), g = m[pid];
+      if (!g) { g = m[pid] = { pid: pid, p: pid ? OG.get('pacientes', pid) : null, ns: [] }; out.push(g); }
+      g.ns.push(n);
+    });
+    out.forEach(function (g) {
+      g.nl = g.ns.filter(function (n) { return !n.lida; }).length;
+      g.ult = g.ns[0] ? String(g.ns[0].criadoEm) : '';
+      g.tab = g.ns.some(function (n) { return n.tipo === 'critico' || n.tipo === 'alerta'; }) ? 'al' : g.ns.some(function (n) { return n.tipo === 'toxicidade'; }) ? 'trat' : g.ns.some(function (n) { return n.tipo === 'intervencao'; }) ? 'plano' : 'geral';
+    });
+    out.sort(function (a, b) { return (!a.pid) - (!b.pid) || ((b.nl ? 1 : 0) - (a.nl ? 1 : 0)) || b.ult.localeCompare(a.ult); });
+    return out;
+  }
   function marcarLidas(ids) {
     if (!ids.length) return;
     ids.forEach(function (id) { var n = OG.get('notificacoes', id); if (n) n.lida = true; });
@@ -2535,7 +2576,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
         }).join('') + '</div>' +
         '<div class="grid mt20" style="grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)" id="dRow1">' +
         '<div class="card"><div class="card-h">' + ic('alert') + '<h3>Alertas clínicos prioritários</h3><button class="btn sm ghost" data-go="alertas">Ver todos ' + ic('chevr', 'sm') + '</button></div><div class="card-b">' +
-        (alPri.length ? alPri.sort(function (a, b) { return (b.critico ? 1 : 0) - (a.critico ? 1 : 0) || String(b.criadoEm).localeCompare(String(a.criadoEm)); }).slice(0, 6).map(OG.alertaItem).join('') : OG.empty('checkc', 'Nenhum alerta prioritário em aberto', 'Os alertas gerados pelas avaliações aparecem aqui.')) + '</div></div>' +
+        (alPri.length ? OG.alertasPorPaciente(alPri).slice(0, 4).map(function (g) { return OG.grupoAlertasHtml(g, 2); }).join('') : OG.empty('checkc', 'Nenhum alerta prioritário em aberto', 'Os alertas gerados pelas avaliações aparecem aqui.')) + '</div></div>' +
         '<div class="card"><div class="card-h">' + ic('users') + '<h3>Perfil da população (triagem G8)</h3></div><div class="card-b row" style="gap:20px;flex-wrap:wrap;justify-content:center">' +
         OG.donut([{ l: 'Triagem alterada', v: g8.alt, c: COR.alterado }, { l: 'Triagem normal', v: g8.ok, c: COR.ok }, { l: 'Sem G8 completo', v: g8.inc, c: COR.na }], ultL.length, 'pacientes', 160) +
         '<div style="flex:1;min-width:180px">' + OG.legend([{ l: 'Triagem alterada (≤ 14)', v: g8.alt, c: COR.alterado }, { l: 'Triagem normal', v: g8.ok, c: COR.ok }, { l: 'Sem G8 completo', v: g8.inc, c: COR.na }]) +
@@ -2560,7 +2601,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
         var f = function () { var k = kpis[+c.dataset.k]; listaDrawer(k[2], k[5]()); };
         c.onclick = f; c.onkeydown = function (e) { if (e.key === 'Enter') f(); };
       });
-      OG.bindAlertaItens(el);
+      OG.bindGrupos(el);
       if (window.innerWidth < 1000) $('#dRow1', el).style.gridTemplateColumns = '1fr';
     }
   };
@@ -2866,8 +2907,14 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       : OG.empty('pill', 'Nenhum medicamento registrado', 'Preencha o módulo 7 da avaliação.')) + '</div>';
   }
   function tAl(b, p) {
-    var l = S.data.alertas.filter(function (a) { return a.pacienteId === p.id && a.status !== 'revogado'; }).sort(function (a, c) { return String(c.criadoEm).localeCompare(String(a.criadoEm)); });
-    b.innerHTML = '<div class="card card-b">' + (l.length ? l.map(OG.alertaItem).join('') : OG.empty('checkc', 'Nenhum alerta', '')) + '</div>';
+    var so = { critica: 0, alta: 1, media: 2, baixa: 3 };
+    var l = S.data.alertas.filter(function (a) { return a.pacienteId === p.id && a.status !== 'revogado'; }).sort(function (a, c) { return (so[a.severidade] - so[c.severidade]) || String(c.criadoEm).localeCompare(String(a.criadoEm)); });
+    var fech = function (a) { return a.status === 'resolvido' || a.status === 'encerrado'; };
+    var ab = l.filter(function (a) { return !fech(a); }), fe = l.filter(fech);
+    b.innerHTML = '<div class="card card-b">' + (l.length ?
+      '<h4 class="mb12">Em aberto (' + ab.length + ')</h4>' + (ab.length ? ab.map(OG.alertaItem).join('') : '<div class="small muted mb12">Nenhum alerta em aberto.</div>') +
+      (fe.length ? '<h4 class="mt16 mb12">Resolvidos e encerrados (' + fe.length + ')</h4>' + fe.map(OG.alertaItem).join('') : '')
+      : OG.empty('checkc', 'Nenhum alerta', '')) + '</div>';
     OG.bindAlertaItens(b);
   }
   function tPlano(b, p, avs, edit) {
@@ -2948,8 +2995,55 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var p = OG.get('pacientes', a.pacienteId);
     return '<div class="list-it" data-al="' + a.id + '"><div class="ali sev-' + a.severidade + (a.critico && ['novo', 'aguardando_analise'].indexOf(a.status) >= 0 ? ' crit-pulse' : '') + '">' + ic('alert') + '</div><div style="flex:1;min-width:0"><b class="small" style="display:block">' + esc(a.mensagem) + '</b><div class="xs muted">' + esc(p ? p.nome : '') + ' · ' + OG.rel(a.criadoEm) + '</div></div>' + OG.alBadge(a.status) + '</div>';
   };
-  OG.bindAlertaItens = function (root) { $$('[data-al]', root).forEach(function (e) { e.onclick = function () { OG.abrirAlerta(e.dataset.al); }; }); };
-  var ast = { tab: 'abertos', dom: '', sev: '', prof: '' };
+  OG.bindAlertaItens = function (root) { $$('[data-al]', root).forEach(function (e) { e.onclick = function (ev) { ev.stopPropagation(); OG.abrirAlerta(e.dataset.al); }; }); };
+
+  /* ---- alertas agrupados por paciente (um cartão por paciente, alertas dentro) ---- */
+  var SEVO = { critica: 0, alta: 1, media: 2, baixa: 3 };
+  (function () {
+    var css = '.pgc{border:1px solid var(--bd);border-radius:16px;background:#fff;margin-bottom:12px;overflow:hidden}' +
+      '.pgc-h{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;background:linear-gradient(180deg,#F6FBFA,#fff);border-bottom:1px solid var(--bd)}' +
+      '.pgc-h:hover{background:#EEF7F5}.pgc-av{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;color:#fff;background:linear-gradient(135deg,#0A6A63,#2CC0A6);flex:none}' +
+      '.pgc-h b{display:block;font-size:14px}.pgc-h small{color:#5b6b70;font-size:12px}.pgc-n{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}' +
+      '.pgc-cnt{min-width:24px;height:24px;padding:0 7px;border-radius:12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;background:#E8F2F0;color:#0A5F58}' +
+      '.pgc-cnt.s-critica,.pgc-cnt.s-alta{background:#FDE7E2;color:#B23A1F}.pgc-b .list-it{margin:0;border-radius:0;border-left:0;border-right:0;border-top:0}.pgc-b .list-it:last-child{border-bottom:0}' +
+      '.pgc-mais{width:100%;border:0;background:#F6FBFA;color:#0A6A63;font-weight:600;font-size:13px;padding:10px;cursor:pointer}.pgc-x{display:none}.pgc.open .pgc-x{display:flex}.pgc.open .pgc-mais{display:none}' +
+      '.pgc-gen .pgc-av{background:#9AB7B2}';
+    var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+  })();
+  OG.alertasPorPaciente = function (l) {
+    var m = {}, out = [];
+    l.forEach(function (a) { var g = m[a.pacienteId]; if (!g) { g = m[a.pacienteId] = { pid: a.pacienteId, p: OG.get('pacientes', a.pacienteId), al: [] }; out.push(g); } g.al.push(a); });
+    out.forEach(function (g) {
+      g.al.sort(function (a, b) { return (SEVO[a.severidade] - SEVO[b.severidade]) || String(b.criadoEm).localeCompare(String(a.criadoEm)); });
+      g.pior = g.al[0].severidade;
+      g.crit = g.al.some(function (a) { return a.critico && ['novo', 'aguardando_analise'].indexOf(a.status) >= 0; }) ? 1 : 0;
+      g.ult = g.al.reduce(function (mx, a) { return String(a.criadoEm) > mx ? String(a.criadoEm) : mx; }, '');
+    });
+    out.sort(function (a, b) { return (b.crit - a.crit) || (SEVO[a.pior] - SEVO[b.pior]) || (b.al.length - a.al.length) || b.ult.localeCompare(a.ult); });
+    return out;
+  };
+  function cabPaciente(p, pid, extra, tab) {
+    return '<div class="pgc-h" data-pgp="' + esc(pid) + '" data-tab="' + (tab || 'al') + '"><span class="pgc-av">' + esc(OG.iniciais((p && p.nome) || '?')) + '</span><div style="min-width:0"><b>' + esc(p ? p.nome : 'Paciente não encontrado') + '</b><small>' +
+      (p ? (OG.idade(p.nascimento) + ' anos' + (p.prontuario ? ' · pront. ' + esc(p.prontuario) : '')) : '') + '</small></div><span class="pgc-n">' + (extra || '') + ic('chevr', 'sm') + '</span></div>';
+  }
+  /** Cartão de um paciente com os alertas dele. lim = quantos alertas aparecem antes de "ver mais". */
+  OG.grupoAlertasHtml = function (g, lim) {
+    lim = lim || 3;
+    var rows = g.al.map(function (a, i) {
+      return '<div class="list-it' + (i >= lim ? ' pgc-x' : '') + '" data-al="' + a.id + '"><div class="ali sev-' + a.severidade + (a.critico && ['novo', 'aguardando_analise'].indexOf(a.status) >= 0 ? ' crit-pulse' : '') + '">' + ic('alert') + '</div><div style="flex:1;min-width:0"><b class="small" style="display:block">' + esc(a.mensagem) + '</b><div class="xs muted">' +
+        esc((Engine.DOMINIOS.filter(function (d) { return d.key === a.dominio; })[0] || {}).nome || a.dominio || '') + ' · ' + OG.rel(a.criadoEm) + '</div></div>' + OG.alBadge(a.status) + ic('chevr', 'sm') + '</div>';
+    }).join('');
+    return '<div class="pgc' + (g.p ? '' : ' pgc-gen') + '">' + cabPaciente(g.p, g.pid, '<span class="pgc-cnt s-' + g.pior + '">' + g.al.length + '</span>' + OG.sevBadge(g.pior)) +
+      '<div class="pgc-b">' + rows + (g.al.length > lim ? '<button class="pgc-mais" data-pgm>Ver mais ' + (g.al.length - lim) + ' alerta(s) deste paciente</button>' : '') + '</div></div>';
+  };
+  OG.cabPacienteHtml = cabPaciente;
+  /** Liga cliques: cabeçalho abre o paciente (aba indicada), cada alerta abre o detalhe, "ver mais" expande. */
+  OG.bindGrupos = function (root) {
+    $$('[data-pgp]', root).forEach(function (h) { h.onclick = function () { if (OG.get('pacientes', h.dataset.pgp)) OG.go('paciente', { id: h.dataset.pgp, tab: h.dataset.tab || 'al' }); }; });
+    $$('[data-pgm]', root).forEach(function (b) { b.onclick = function (ev) { ev.stopPropagation(); b.closest('.pgc').classList.add('open'); }; });
+    OG.bindAlertaItens(root);
+  };
+  var ast = { tab: 'abertos', dom: '', sev: '', prof: '', modo: 'pac' };
   OG.V.alertas = {
     title: 'Alertas Clínicos', sub: 'Acompanhamento dos riscos e intervenções necessárias', perm: 'clinico.ver',
     render: function (el) {
@@ -2961,17 +3055,20 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       el.innerHTML = '<div class="card"><div class="card-h" style="flex-wrap:wrap;gap:10px"><div class="pills">' + [['abertos', 'Abertos'], ['prioritarios', 'Prioritários'], ['meus', 'Sob minha responsabilidade'], ['interv', 'Intervenção registrada'], ['resolvidos', 'Resolvidos'], ['todos', 'Todos']].map(function (t) { return '<button class="pill' + (ast.tab === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '<span class="n">' + all.filter(grp[t[0]]).length + '</span></button>'; }).join('') + '</div><div class="sp"></div>' +
         '<select class="sel" id="aD" style="width:auto;height:36px"><option value="">Todos os domínios</option>' + Engine.DOMINIOS.map(function (d) { return '<option value="' + d.key + '"' + (ast.dom === d.key ? ' selected' : '') + '>' + d.nome + '</option>'; }).join('') + '</select>' +
         '<select class="sel" id="aS" style="width:auto;height:36px"><option value="">Todas as prioridades</option>' + ['critica', 'alta', 'media', 'baixa'].map(function (s) { return '<option value="' + s + '"' + (ast.sev === s ? ' selected' : '') + '>' + OG.SEV[s] + '</option>'; }).join('') + '</select>' +
-        '<select class="sel hide-m" id="aP" style="width:auto;height:36px"><option value="">Todos os responsáveis</option>' + S.data.usuarios.map(function (u) { return '<option value="' + u.id + '"' + (ast.prof === u.id ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select></div>' +
+        '<select class="sel hide-m" id="aP" style="width:auto;height:36px"><option value="">Todos os responsáveis</option>' + S.data.usuarios.map(function (u) { return '<option value="' + u.id + '"' + (ast.prof === u.id ? ' selected' : '') + '>' + esc(u.nome) + '</option>'; }).join('') + '</select>' +
+        '<div class="pills"><button class="pill' + (ast.modo === 'pac' ? ' on' : '') + '" data-modo="pac">Por paciente</button><button class="pill' + (ast.modo === 'lista' ? ' on' : '') + '" data-modo="lista">Lista</button></div></div>' +
+        (ast.modo === 'pac' ? '<div class="card-b">' + (l.length ? '<div class="xs muted mb12">' + OG.plural(OG.alertasPorPaciente(l).length, 'paciente', 'pacientes') + ' com ' + OG.plural(l.length, 'alerta', 'alertas') + '. Clique no nome para abrir o paciente, ou no alerta para ver o detalhe.</div>' + OG.alertasPorPaciente(l).map(function (g) { return OG.grupoAlertasHtml(g, 3); }).join('') : OG.empty('checkc', 'Nenhum alerta nesta lista', 'Alertas são gerados automaticamente pelas regras clínicas publicadas.')) + '</div>' :
         '<div class="card-b stagger">' + (l.length ? l.map(function (a) {
           var p = OG.get('pacientes', a.pacienteId);
           return '<div class="list-it" data-al="' + a.id + '"><div class="ali sev-' + a.severidade + (a.critico && a.status === 'novo' ? ' crit-pulse' : '') + '">' + ic('alert') + '</div><div style="flex:1;min-width:0"><div class="row wrap" style="gap:8px"><b class="small">' + esc(a.mensagem) + '</b>' + OG.sevBadge(a.severidade) + '</div><div class="xs muted mt8">' + esc(p ? p.nome : '') + ' · ' + esc((Engine.DOMINIOS.filter(function (d) { return d.key === a.dominio; })[0] || {}).nome || a.dominio) + ' · ' + esc(a.especialidade) + ' · resp. ' + esc(OG.nomeUser(a.responsavelId)) + ' · ' + OG.dth(a.criadoEm) + '</div></div>' + OG.alBadge(a.status) + '<span class="hide-m">' + ic('chevr', 'sm') + '</span></div>';
-        }).join('') : OG.empty('checkc', 'Nenhum alerta nesta lista', 'Alertas são gerados automaticamente pelas regras clínicas publicadas.')) + '</div></div>' +
+        }).join('') : OG.empty('checkc', 'Nenhum alerta nesta lista', 'Alertas são gerados automaticamente pelas regras clínicas publicadas.')) + '</div>') + '</div>' +
         '<div class="note n-info mt16">' + ic('info') + '<div>A revisão de um alerta individual é separada da edição da regra que o gera (em Protocolos e Regras). Alertas críticos não podem ser ocultados; o encerramento exige justificativa e fica na auditoria.</div></div>';
       $$('[data-t]', el).forEach(function (b) { b.onclick = function () { ast.tab = b.dataset.t; OG.renderView('alertas'); }; });
       $('#aD', el).onchange = function () { ast.dom = this.value; OG.renderView('alertas'); };
       $('#aS', el).onchange = function () { ast.sev = this.value; OG.renderView('alertas'); };
       $('#aP', el).onchange = function () { ast.prof = this.value; OG.renderView('alertas'); };
-      OG.bindAlertaItens(el);
+      $$('[data-modo]', el).forEach(function (b) { b.onclick = function () { ast.modo = b.dataset.modo; OG.renderView('alertas'); }; });
+      OG.bindGrupos(el);
     }
   };
   OG.abrirAlerta = function (id) {
@@ -4735,6 +4832,7 @@ body.is-m .modal-b{padding:6px 18px 16px}
 body.is-m .modal-f{padding:12px 16px calc(14px + var(--sab));gap:10px}
 body.is-m .modal-f .btn{flex:1}
 body.is-m .drawer{width:100vw;top:auto;height:88dvh;border-radius:26px 26px 0 0;transform:translateY(100%)}
+body.is-m .drawer.on{transform:none}
 body.is-m #toasts{left:12px;right:12px;bottom:calc(96px + var(--sab));align-items:stretch}
 body.is-m .toast{max-width:none;min-width:0;border-radius:16px;font-size:13px}
 body.is-m #toasts .toast:nth-last-child(n+3){display:none}
@@ -5125,7 +5223,7 @@ body.is-m .view.on{animation:mViewIn .32s var(--mease)}
     else { var v = S.route && S.route.view; OG.go(v === 'paciente' ? 'pacientes' : v === 'avaliacao' && S.route.params.id ? 'paciente' : 'inicio', v === 'avaliacao' && S.route.params.id ? { id: (OG.get('avaliacoes', S.route.params.id) || {}).pacienteId } : {}); }
   }
   var TIT = { avaliacao: 'Avaliação', alertas: 'Alertas', plano: 'Plano de cuidado', agenda: 'Reavaliações', protocolos: 'Protocolos', relatorios: 'Relatórios', admin: 'Administração', config: 'Minha conta', auditoria: 'Auditoria', resultados: 'Resultados', pacientes: 'Pacientes' };
-  var TABT = { geral: 'Paciente', cad: 'Dados cadastrais', ctx: 'Contexto clínico', avs: 'Avaliações', evo: 'Evolução', meds: 'Medicamentos', al: 'Alertas', plano: 'Plano de cuidado', reav: 'Reavaliações', docs: 'Documentos', hist: 'Histórico' };
+  var TABT = { geral: 'Paciente', cad: 'Dados cadastrais', ctx: 'Contexto clínico', trat: 'Tratamento', avs: 'Avaliações', evo: 'Evolução', meds: 'Medicamentos', al: 'Alertas', plano: 'Plano de cuidado', reav: 'Reavaliações', docs: 'Documentos', hist: 'Histórico' };
   function atualizarCab() {
     var top = $('#top'); if (!top || !S.route) return;
     var v = S.route.view, home = v === 'inicio' || v === 'mais';
@@ -5247,9 +5345,9 @@ body.is-m .view.on{animation:mViewIn .32s var(--mease)}
       '<button class="k tap" data-k="6">' + ic('shieldcheck') + '<span class="v" data-count="' + nPlanos + '">0</span><span class="l">Planos de cuidado ativos</span></button></div>' +
       '<div class="m-car stg">' + mais.map(function (k) { return '<button class="mk2 tap ' + k[4] + '" data-k="' + k[3] + '">' + ic(k[0]) + '<b data-count="' + k[1] + '">0</b><span>' + k[2] + '</span></button>'; }).join('') + '</div>' +
       '<div class="m-card mt16"><div class="m-sec">' + ic('bell') + '<h3>Alertas clínicos prioritários</h3><button class="m-link" data-go="alertas">Ver todos ' + ic('chevr', 'sm') + '</button></div>' +
-      (alertas.length ? alertas.slice(0, 4).map(function (a) {
-        var q = OG.get('pacientes', a.pacienteId) || {};
-        return '<div class="mal s-' + a.severidade + (a.critico && a.status === 'novo' ? ' crit' : '') + ' tap" data-al="' + a.id + '"><span class="ai">' + ic('alert') + '</span><div class="t"><b>' + esc(a.mensagem) + '</b><span>' + esc(nomeCurto(q.nome || '')) + ' • ' + OG.idade(q.nascimento) + ' anos • ' + relDia(a.criadoEm) + '</span><span class="pl">' + ACAO[a.severidade] + '</span></div>' + ic('chevr') + '</div>';
+      (alertas.length ? OG.alertasPorPaciente(OG.alertasAbertos()).slice(0, 4).map(function (g) {
+        var q = g.p || {}, a = g.al[0];
+        return '<div class="mal s-' + g.pior + (g.crit ? ' crit' : '') + ' tap" data-pgp="' + g.pid + '" data-tab="al"><span class="ai">' + ic('alert') + '</span><div class="t"><b>' + esc(nomeCurto(q.nome || '')) + ' • ' + OG.idade(q.nascimento) + ' anos</b><span>' + esc(a.mensagem) + (g.al.length > 1 ? ' <b>+' + (g.al.length - 1) + '</b>' : '') + '</span><span class="pl">' + OG.plural(g.al.length, 'alerta', 'alertas') + ' · ' + ACAO[g.pior] + '</span></div>' + ic('chevr') + '</div>';
       }).join('') : OG.empty('checkc', 'Nenhum alerta em aberto', 'Os alertas gerados pelas avaliações aparecem aqui.')) + '</div>' +
       '<div class="m-card mt16"><div class="m-sec">' + ic('bars') + '<h3>Perfil da população (triagem G8)</h3></div>' +
       (totG8 ? '<div class="mdon" id="miDon">' + donutM(segs, totG8, 'pacientes') + '<div class="lg">' + segs.map(function (s, i) { return '<button data-sg="' + i + '"><i style="background:' + s.c + '"></i><span class="tx">' + s.l + '</span><b>' + Math.round(s.v / totG8 * 100) + '%</b></button>'; }).join('') + '</div></div>' +
@@ -5270,7 +5368,7 @@ body.is-m .view.on{animation:mViewIn .32s var(--mease)}
     $$('[data-q]', el).forEach(function (b) { b.onclick = function () { OG.quick(b.dataset.q); }; });
     $$('[data-go]', el).forEach(function (b) { b.onclick = function () { OG.go(b.dataset.go); }; });
     $$('[data-k]', el).forEach(function (b) { b.onclick = function () { var k = x.kpis[+b.dataset.k]; OG.listaDrawer(k[2], k[5]()); }; });
-    $$('[data-al]', el).forEach(function (b) { b.onclick = function () { OG.abrirAlerta(b.dataset.al); }; });
+    OG.bindGrupos(el);
     $$('[data-av]', el).forEach(function (b) { b.onclick = function () { OG.go('avaliacao', { id: b.dataset.av }); }; });
     $$('[data-pp]', el).forEach(function (b) { b.onclick = function () { OG.go('paciente', { id: b.dataset.pp, tab: 'reav' }); }; });
     var sh = $('#dShared', el); if (sh) sh.onclick = function () { OG.go('pacientes', { filtro: 'compartilhados' }); };
@@ -5467,13 +5565,17 @@ body.is-m .view.on{animation:mViewIn .32s var(--mease)}
       '<div class="pills mb12">' + [['abertos', 'Abertos'], ['prioritarios', 'Prioritários'], ['meus', 'Meus'], ['interv', 'Com intervenção'], ['resolvidos', 'Resolvidos'], ['todos', 'Todos']].map(function (t) { return '<button class="pill' + (ast.tab === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '<span class="n">' + all.filter(grp[t[0]]).length + '</span></button>'; }).join('') + '</div>' +
       '<label class="m-sel tap mb12" style="width:100%;margin-top:0">' + ic('filter') + '<span style="flex:1">' + esc(ast.dom ? ((Engine.DOMINIOS.filter(function (d) { return d.key === ast.dom; })[0] || {}).nome || ast.dom) : 'Todos os domínios clínicos') + '</span>' + ic('chevd') +
       '<select id="aD">' + '<option value="">Todos os domínios clínicos</option>' + Engine.DOMINIOS.map(function (d) { return '<option value="' + d.key + '"' + (ast.dom === d.key ? ' selected' : '') + '>' + d.nome + '</option>'; }).join('') + '</select></label>' +
+      '<div class="pills mb12"><button class="pill' + (ast.modo !== 'lista' ? ' on' : '') + '" data-modo="pac">Por paciente</button><button class="pill' + (ast.modo === 'lista' ? ' on' : '') + '" data-modo="lista">Lista</button></div>' +
+      (ast.modo !== 'lista' ? '<div>' + (x.l.length ? OG.alertasPorPaciente(x.l).map(function (g) { return OG.grupoAlertasHtml(g, 2); }).join('') : OG.empty('checkc', 'Nenhum alerta nesta lista', 'Alertas são gerados automaticamente pelas regras clínicas publicadas.')) + '</div>' :
       '<div class="stg">' + (x.l.length ? x.l.map(function (a) {
         var p = OG.get('pacientes', a.pacienteId) || {}, dom = (Engine.DOMINIOS.filter(function (d) { return d.key === a.dominio; })[0] || {}).nome || a.dominio;
         return '<div class="mal s-' + a.severidade + (a.critico && a.status === 'novo' ? ' crit' : '') + ' tap" data-al="' + a.id + '" style="align-items:flex-start"><span class="ai">' + ic('alert') + '</span><div class="t"><b>' + esc(a.mensagem) + '</b><span>' + esc(nomeCurto(p.nome || '')) + ' • ' + OG.idade(p.nascimento) + ' anos</span>' +
           '<div class="ma-meta"><span>' + ic('activity') + esc(dom) + '</span><span>' + ic('clock') + relDia(a.criadoEm) + '</span><span>' + ic('user') + esc(nomeCurto(OG.nomeUser(a.responsavelId))) + '</span></div><div class="mt8">' + OG.alBadge(a.status) + '</div></div>' + ic('chevr') + '</div>';
-      }).join('') : OG.empty('checkc', 'Nenhum alerta nesta lista', 'Alertas são gerados automaticamente pelas regras clínicas publicadas.')) + '</div>' +
+      }).join('') : OG.empty('checkc', 'Nenhum alerta nesta lista', 'Alertas são gerados automaticamente pelas regras clínicas publicadas.')) + '</div>') +
       '<div class="note n-info mt16">' + ic('info') + '<div>Alertas críticos não podem ser ocultados; o encerramento exige justificativa e fica na auditoria.</div></div>';
     $$('[data-t]', el).forEach(function (b) { b.onclick = function () { ast.tab = b.dataset.t; OG.renderView('alertas'); }; });
+    $$('[data-modo]', el).forEach(function (b) { b.onclick = function () { ast.modo = b.dataset.modo; OG.renderView('alertas'); }; });
+    OG.bindGrupos(el);
     $$('[data-sv]', el).forEach(function (b) { b.onclick = function () { ast.sev = ast.sev === b.dataset.sv ? '' : b.dataset.sv; OG.renderView('alertas'); }; });
     $('#aD', el).onchange = function () { ast.dom = this.value; OG.renderView('alertas'); };
     OG.bindAlertaItens(el);
