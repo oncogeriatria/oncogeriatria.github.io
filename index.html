@@ -649,6 +649,26 @@ var Engine = (function () {
     ['gds14', 'Você sente que a sua situação não tem esperança?', 'sim'],
     ['gds15', 'Você acha que a maioria das pessoas está melhor do que você?', 'sim']];
 
+  // GDS-4 (D'Ath et al., 1994) — 4 itens do próprio GDS-15, domínio público. [id, pergunta, resposta que pontua]
+  var GDS4_ITENS = [
+    ['g4_1', 'Você está basicamente satisfeito(a) com sua vida?', 'nao'],
+    ['g4_2', 'Você sente que sua vida está vazia?', 'sim'],
+    ['g4_3', 'Você tem medo de que algum mal vá lhe acontecer?', 'sim'],
+    ['g4_4', 'Você se sente feliz a maior parte do tempo?', 'nao']];
+
+  // PPS — Palliative Performance Scale v2 (Victoria Hospice; uso clínico livre com citação da fonte).
+  var PPS_NIVEIS = [
+    [100, 'Deambulação plena · atividade normal, sem evidência de doença · autocuidado completo · ingestão normal · consciência plena'],
+    [90, 'Deambulação plena · atividade normal, alguma evidência de doença · autocuidado completo · ingestão normal · consciência plena'],
+    [80, 'Deambulação plena · atividade normal com esforço, alguma evidência de doença · autocuidado completo · ingestão normal ou reduzida · consciência plena'],
+    [70, 'Deambulação reduzida · incapaz de trabalho normal, doença significativa · autocuidado completo · ingestão normal ou reduzida · consciência plena'],
+    [60, 'Deambulação reduzida · incapaz de lazer ou tarefas domésticas, doença significativa · assistência ocasional · ingestão normal ou reduzida · plena ou confusão'],
+    [50, 'Principalmente sentado ou deitado · incapaz de qualquer trabalho, doença extensa · assistência considerável · ingestão normal ou reduzida · plena ou confusão'],
+    [40, 'Principalmente acamado · incapaz da maioria das atividades, doença extensa · assistência quase total · ingestão normal ou reduzida · plena, sonolência ± confusão'],
+    [30, 'Totalmente acamado · incapaz de qualquer atividade, doença extensa · cuidado total · ingestão normal ou reduzida · plena, sonolência ± confusão'],
+    [20, 'Totalmente acamado · incapaz de qualquer atividade, doença extensa · cuidado total · ingestão mínima (goles) · plena, sonolência ± confusão'],
+    [10, 'Totalmente acamado · incapaz de qualquer atividade, doença extensa · cuidado total · apenas cuidados com a boca · sonolência ou coma ± confusão']];
+
   // CIRS-G — categorias de órgãos/sistemas (o documento cita 13 sistemas; a versão publicada possui 14 — ver divergência DIV-03).
   var CIRSG_SIS = [['cirs_card', 'Cardíaco'], ['cirs_vasc', 'Vascular'], ['cirs_hemato', 'Hematopoiético'], ['cirs_resp', 'Respiratório'],
     ['cirs_oorl', 'Olhos, ouvidos, nariz, garganta e laringe'], ['cirs_gi_sup', 'Gastrointestinal superior'], ['cirs_gi_inf', 'Gastrointestinal inferior'],
@@ -814,8 +834,8 @@ var Engine = (function () {
           rad('humor_instr', 'Instrumento', [{ v: 'GDS15', l: 'GDS-15' }, { v: 'GDS4', l: 'GDS-4' }], { req: 1, def: 'GDS15' })] },
         { titulo: 'GDS-15 — responda pensando na última semana', instrumento: 'GDS15', show: { f: 'humor_instr', eq: 'GDS15' },
           campos: GDS_ITENS.map(function (g, i) { return rad(g[0], (i + 1) + '. ' + g[1], YN, { req: 1 }); }) },
-        { titulo: 'GDS-4', instrumento: 'GDS4', show: { f: 'humor_instr', eq: 'GDS4' }, bloqueado: 'Existem diferentes versões do GDS-4 e o documento não especifica qual adotar. Bloqueado até definição clínica.', campos: [] },
-        { titulo: 'HADS (opcional — ansiedade)', instrumento: 'HADS', bloqueado: 'HADS é instrumento licenciado e seus itens não constam no documento. Bloqueado até autorização e aprovação.', campos: [] }
+        { titulo: 'GDS-4 — responda pensando na última semana', instrumento: 'GDS4', show: { f: 'humor_instr', eq: 'GDS4' }, info: 'Versão de D\'Ath et al. (1994): 4 itens retirados do GDS-15. Escore de 0 a 4.',
+          campos: GDS4_ITENS.map(function (g, i) { return rad(g[0], (i + 1) + '. ' + g[1], YN, { req: 1 }); }) }
       ] },
     { id: 10, key: 'm10', titulo: 'Nutrição e sarcopenia', curto: 'Nutrição', icon: 'apple', dominio: 'nutricao', especialidade: 'Nutrição',
       secoes: [
@@ -833,7 +853,6 @@ var Engine = (function () {
           txt('cuidador_nome', 'Cuidador principal — nome'), txt('cuidador_vinculo', 'Vínculo'),
           sel('cuidador_disp', 'Disponibilidade do cuidador', [{ v: 'integral', l: 'Integral' }, { v: 'parcial', l: 'Parcial' }, { v: 'eventual', l: 'Eventual' }, { v: 'sem', l: 'Sem cuidador' }], { req: 1 }),
           rad('sobrecarga', 'Sobrecarga do cuidador percebida', YN)] },
-        { titulo: 'Zarit abreviada (opcional)', instrumento: 'ZARIT', bloqueado: 'Itens e pontos de corte da Zarit abreviada não constam no documento. Bloqueado até aprovação clínica.', campos: [] },
         { titulo: 'Recursos e ambiente', campos: [
           sel('transporte', 'Transporte até o serviço', opts(['Próprio', 'Familiar / amigos', 'Transporte público', 'Transporte do município', 'Com dificuldade'])),
           sel('renda', 'Renda', opts(['Suficiente', 'Insuficiente', 'Prefere não informar'])),
@@ -861,13 +880,22 @@ var Engine = (function () {
         { titulo: 'Cenário modificado (simulação)', info: 'Altere apenas as variáveis de tratamento. Os dados clínicos originais não são modificados.', campos: [
           rad('dose_b', 'Dose no esquema modificado', [{ v: 'padrao', l: 'Dose padrão' }, { v: 'reduzida', l: 'Dose reduzida' }]),
           num('drogas_b', 'Número de drogas no esquema modificado', '', 0, 10, 1), txt('esquema_b', 'Descrição do esquema modificado')] },
-        { titulo: 'CRASH (alternativa)', instrumento: 'CRASH', bloqueado: 'Variáveis e pesos do CRASH não constam no documento. Disponível apenas após validação clínica.', campos: [] }
+        { titulo: 'CRASH (opcional)', campos: [rad('crash_usar', 'Aplicar também o CRASH?', YN, { def: 'nao' })] },
+        { titulo: 'CRASH (alternativa ao CARG)', instrumento: 'CRASH', show: { f: 'crash_usar', eq: 'sim' }, info: 'Extermann et al., Cancer 2012. Reaproveita o ECOG (módulo 2) e o Lawton (módulo 4). Preencha só os itens abaixo; o MEEM do módulo 8 é usado se este campo ficar vazio.', campos: [
+          num('crash_pad', 'Pressão arterial diastólica', 'mmHg', 30, 150, 1, { req: 1 }),
+          num('crash_dhl', 'DHL (LDH)', 'U/L', 50, 10000, 1, { req: 1 }),
+          num('crash_dhl_lsn', 'Limite superior normal do DHL no laboratório', 'U/L', 100, 2000, 1, { help: 'Deixe vazio para usar 618 U/L (referência do estudo). O corte é DHL > 0,74 × limite superior (459 U/L quando o limite é 618).' }),
+          num('crash_mna', 'MNA completa (Mini Avaliação Nutricional, 0–30)', '0–30', 0, 30, 0.5, { req: 1, help: 'É a MNA completa, não a versão curta (MAN-SF) do módulo 10.' }),
+          num('crash_meem', 'MEEM (0–30)', '0–30', 0, 30, 1, { help: 'Se vazio, usa o MEEM do módulo 8.' }),
+          rad('crash_chemotox', 'Toxicidade do esquema (índice MAX2)', [{ v: '0', l: 'Baixa (< 0,45)', p: 0 }, { v: '1', l: 'Intermediária (0,45–0,57)', p: 1 }, { v: '2', l: 'Alta (> 0,57)', p: 2 }], { req: 1, help: 'Índice MAX2 do esquema (Extermann 2002). Na dúvida, confirme com o oncologista.' })] }
       ] },
     { id: 14, key: 'm14', titulo: 'Prognóstico e expectativa de vida', curto: 'Prognóstico', icon: 'hourglass', dominio: 'prognostico', especialidade: 'Geriatria',
       secoes: [
         { titulo: 'ePrognosis — Índice de Lee (mortalidade em 4 anos)', instrumento: 'EPROGNOSIS', info: 'Usa dados já registrados: idade e sexo (cadastro), IMC (módulo 1), diabetes, DPOC e insuficiência cardíaca (módulo 6), banho (Katz), finanças (Lawton) e caminhar 1 quarteirão (módulo 5). Câncer conta 2 pontos. Responda só os 2 itens abaixo.', campos: [
           rad('lee_tabaco', 'Fumante atual', YN, { req: 1 }),
           rad('lee_empurrar', 'Dificuldade para empurrar ou puxar objetos grandes (ex.: uma poltrona)', YN, { req: 1 })] },
+        { titulo: 'PPS — Palliative Performance Scale', instrumento: 'PPS', info: 'Escolha o nível que melhor descreve o paciente, lendo da esquerda para a direita: deambulação, atividade e doença, autocuidado, ingestão e consciência. Fonte: Victoria Hospice Society (PPS v2).', campos: [
+          sel('pps', 'Nível PPS', PPS_NIVEIS.map(function (x) { return { v: String(x[0]), l: x[0] + '% — ' + x[1], p: x[0] }; }))] },
         { titulo: 'Estimativa clínica', campos: [
           sel('expectativa', 'Expectativa de vida estimada', opts(['< 1 ano', '1 a 5 anos', '5 a 10 anos', '> 10 anos', 'Incerta'])),
           area('estimativa_clinica', 'Fundamentação da estimativa clínica'), area('beneficio', 'Benefício esperado do tratamento')] }
@@ -896,12 +924,12 @@ var Engine = (function () {
     { key: 'comorbidades', nome: 'Comorbidades', inst: ['COMORB', 'CIRSG', 'CHARLSON'], acao: 'Otimização clínica, avaliação cardiológica/renal conforme tratamento.', resp: 'Geriatria' },
     { key: 'polifarmacia', nome: 'Polifarmácia', inst: ['POLIFARM'], acao: 'Revisão e desprescrição, checagem de interações.', resp: 'Farmácia' },
     { key: 'cognicao', nome: 'Cognição', inst: ['MINICOG', 'MOCA', 'MEEM', 'COGCOMP'], acao: 'Avaliação detalhada, ajuste de orientações, envolvimento do cuidador.', resp: 'Geriatria' },
-    { key: 'humor', nome: 'Humor', inst: ['GDS15', 'IDEACAO'], acao: 'Psicoterapia, tratamento farmacológico se indicado.', resp: 'Psicologia' },
+    { key: 'humor', nome: 'Humor', inst: ['GDS15', 'GDS4', 'IDEACAO'], acao: 'Psicoterapia, tratamento farmacológico se indicado.', resp: 'Psicologia' },
     { key: 'nutricao', nome: 'Nutrição e sarcopenia', inst: ['IMC', 'PERDA6', 'MANSF', 'SARCF', 'SINTNUT'], acao: 'Suporte nutricional, suplementação, exercício resistido.', resp: 'Nutrição' },
     { key: 'social', nome: 'Suporte social', inst: ['SOCIAL'], acao: 'Rede de apoio, transporte, benefícios, apoio ao cuidador.', resp: 'Serviço social' },
     { key: 'sindromes', nome: 'Síndromes e sintomas', inst: ['DOR', 'SINDROMES', 'ESAS'], acao: 'Manejo específico, controle de dor.', resp: 'Enfermagem' },
-    { key: 'toxicidade', nome: 'Risco de toxicidade', inst: ['CARG'], acao: 'Discutir esquema adaptado, reforçar monitoramento e contato precoce com a equipe.', resp: 'Oncologia' },
-    { key: 'prognostico', nome: 'Prognóstico e valores', inst: ['EPROGNOSIS', 'PROGVAL'], acao: 'Discussão de metas e cuidados paliativos.', resp: 'Equipe multiprofissional' }
+    { key: 'toxicidade', nome: 'Risco de toxicidade', inst: ['CARG', 'CRASH'], acao: 'Discutir esquema adaptado, reforçar monitoramento e contato precoce com a equipe.', resp: 'Oncologia' },
+    { key: 'prognostico', nome: 'Prognóstico e valores', inst: ['EPROGNOSIS', 'PPS', 'PROGVAL'], acao: 'Discussão de metas e cuidados paliativos.', resp: 'Equipe multiprofissional' }
   ];
 
   /* ------------------------------ CÁLCULOS ------------------------------ */
@@ -1013,6 +1041,36 @@ var Engine = (function () {
     var risco = t >= 14 ? '≈ 64%' : t >= 10 ? '≈ 42%' : t >= 6 ? '≈ 15%' : '≈ 4%';
     return { escore: falt.length ? null : t, parcial: t, completo: !falt.length, faltantes: falt, detalhe: det, vars: { mortalidade4a: falt.length ? null : risco },
       texto: 'Índice de Lee ' + t + (falt.length ? ' (parcial)' : ' — mortalidade estimada em 4 anos ' + risco) };
+  }
+
+  /** CRASH (Extermann M. et al., Cancer 2012) — subescores hematológico e não hematológico; o escore principal é o combinado. */
+  function crash(dados) {
+    var m2 = M(dados, 'm2'), m8 = M(dados, 'm8'), m13 = M(dados, 'm13');
+    var law = somaItens(dados, 'm4', LAWTON_ITENS.map(function (k) { return k[0]; }));
+    var pad = n(m13.crash_pad), dhl = n(m13.crash_dhl), lsn = n(m13.crash_dhl_lsn) || 618, mna = n(m13.crash_mna), ecog = n(m2.ecog), chem = n(m13.crash_chemotox);
+    var meem = has(m13.crash_meem) ? n(m13.crash_meem) : n(m8.meem_total);
+    var corteDhl = Math.round(459 / 618 * lsn);
+    var it = {
+      pad: pad === null ? null : (pad > 72 ? 1 : 0),
+      aivd: law.escore === null ? null : (law.escore < 26 ? 1 : 0),
+      dhl: dhl === null ? null : (dhl > corteDhl ? 2 : 0),
+      chem: chem === null ? null : chem,
+      ecog: ecog === null ? null : (ecog >= 3 ? 2 : ecog >= 1 ? 1 : 0),
+      meem: meem === null ? null : (meem < 30 ? 2 : 0),
+      mna: mna === null ? null : (mna < 28 ? 2 : 0)
+    };
+    var nomes = { pad: 'PA diastólica', aivd: 'Lawton completo (módulo 4)', dhl: 'DHL', chem: 'toxicidade do esquema', ecog: 'ECOG (módulo 2)', meem: 'MEEM', mna: 'MNA completa' };
+    var falt = Object.keys(it).filter(function (k) { return it[k] === null; }).map(function (k) { return nomes[k]; });
+    function v(k) { return it[k] || 0; }
+    var hem = v('pad') + v('aivd') + v('dhl') + v('chem'), nh = v('ecog') + v('meem') + v('mna') + v('chem'), tot = hem + nh;
+    function cat(x, c) { return x >= c[2] ? 'alto' : x >= c[1] ? 'intermediário-alto' : x >= c[0] ? 'intermediário-baixo' : 'baixo'; }
+    var det = [];
+    if (v('pad')) det.push('PA diastólica > 72 (+1)'); if (v('aivd')) det.push('Lawton < 26 (+1)'); if (v('dhl')) det.push('DHL > ' + corteDhl + ' U/L (+2)');
+    if (v('chem')) det.push('Toxicidade do esquema (+' + v('chem') + ' em cada subescore)'); if (v('ecog')) det.push('ECOG ' + ecog + ' (+' + v('ecog') + ')');
+    if (v('meem')) det.push('MEEM < 30 (+2)'); if (v('mna')) det.push('MNA < 28 (+2)');
+    return { escore: falt.length ? null : tot, parcial: tot, completo: !falt.length, faltantes: falt, detalhe: det,
+      vars: { hematologico: hem, naoHematologico: nh, riscoHemato: cat(hem, [2, 4, 6]), riscoNaoHemato: cat(nh, [3, 5, 7]), corteDhl: corteDhl },
+      texto: 'CRASH combinado ' + tot + (falt.length ? ' (parcial)' : '') + ' · hematológico ' + hem + ' (' + cat(hem, [2, 4, 6]) + ') · não hematológico ' + nh + ' (' + cat(nh, [3, 5, 7]) + ')' };
   }
 
   /** true quando o instrumento tem itens implementados no aplicativo (pode ser liberado pelo fluxo de protocolos). */
@@ -1147,6 +1205,16 @@ var Engine = (function () {
     }
     // Índice de Lee (ePrognosis)
     if (has(m14.lee_tabaco) || has(m14.lee_empurrar)) I.EPROGNOSIS = lee(dados, pac, der);
+    // GDS-4
+    if (m9.humor_instr === 'GDS4' && GDS4_ITENS.some(function (g) { return has(m9[g[0]]); })) {
+      var g4 = 0, g4f = [];
+      GDS4_ITENS.forEach(function (g) { var v = m9[g[0]]; if (!has(v)) g4f.push(g[0]); else if (v === g[2]) g4++; });
+      I.GDS4 = { escore: g4f.length ? null : g4, parcial: g4, completo: !g4f.length, faltantes: g4f, texto: 'GDS-4 ' + g4 + '/4' };
+    }
+    // PPS
+    if (has(m14.pps)) { I.PPS = numerico(m14.pps); I.PPS.texto = 'PPS ' + m14.pps + '%'; }
+    // CRASH
+    if (m13.crash_usar === 'sim' && ['crash_pad', 'crash_dhl', 'crash_mna', 'crash_meem', 'crash_chemotox'].some(function (k) { return has(m13[k]); })) I.CRASH = crash(dados);
 
     var cA = carg(dados, pac, der, {});
     var cB = carg(dados, pac, der, { dose: m13.dose_b, drogas: m13.drogas_b });
@@ -4180,6 +4248,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       '<div class="row wrap" style="gap:8px" id="peAcoes"></div></div>' +
       (p.parecer && p.status === 'ajustes_solicitados' ? '<div class="note n-warn" style="margin:0 20px 14px">' + ic('msg') + '<div><b>Parecer do aprovador:</b> ' + esc(p.parecer) + '</div></div>' : '') +
       (c.bloqueado ? (Engine.temItens && Engine.temItens(c.instrumento || p.instrumento) ? '<div class="note n-info" style="margin:0 20px 14px">' + ic('sparkles') + '<div><b>Pronto para liberar.</b> Os itens e o cálculo deste instrumento já estão no aplicativo (o escore aparece nas avaliações). Clique em <b>Criar nova versão</b>: as faixas e regras sugeridas vêm pré-preenchidas. Confira, valide, envie para revisão e, após aprovação, publique — a classificação e os alertas passam a funcionar automaticamente.</div></div>'
+        : c.descontinuado ? '<div class="note n-pend" style="margin:0 20px 14px">' + ic('lock') + '<div><b>Instrumento retirado do aplicativo.</b> ' + esc(c.motivo || '') + ' Nada a fazer aqui.</div></div>'
         : '<div class="note n-pend" style="margin:0 20px 14px">' + ic('lock') + '<div><b>Instrumento bloqueado para uso clínico.</b> ' + esc(c.motivo || '') + ' Os itens não estão no aplicativo (versão não definida ou instrumento licenciado): a liberação exige incluir os itens no código.</div></div>') : '') +
       '<div class="tabs" style="padding:0 12px" id="peTabs">' + [['config', 'Configuração'], ['faixas', 'Faixas'], ['regras', 'Regras de alerta (' + (c.regras || []).length + ')'], ['valid', 'Validação'], ['sim', 'Simulação'], ['diff', 'Diferenças'], ['hist', 'Versões e histórico']].map(function (t) { return '<button class="tab' + (pst.edTab === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></div>' +
       '<div class="card mt16"><div class="card-b" id="peB"></div></div>' +
