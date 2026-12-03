@@ -149,6 +149,10 @@ h1{font-size:22px}h2{font-size:17px}h3{font-size:15px}h4{font-size:13.5px}
 .ubtn .n{line-height:1.2}.ubtn .n b{display:block;font-size:13px;font-weight:600}.ubtn .n span{font-size:11.5px;color:var(--tx2)}
 .av{width:36px;height:36px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;font-weight:650;font-size:13px;color:var(--p);background:linear-gradient(135deg,#E5F1ED,#CFE8E0)}
 .av.lg{width:56px;height:56px;font-size:19px}.av.sm{width:30px;height:30px;font-size:11.5px}
+.av.xl{width:112px;height:112px;font-size:36px}.av.foto{background:#fff;overflow:hidden}.av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.av-ed{position:relative;border:0;background:none;padding:0;border-radius:50%;cursor:pointer;flex:none;line-height:0}
+.av-ed .cam{position:absolute;right:-3px;bottom:-3px;width:24px;height:24px;border-radius:50%;background:var(--p);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff}
+.av-ed .cam .ic{width:13px;height:13px}
 .content{flex:1;overflow:auto;position:relative;scroll-behavior:smooth}
 .view{display:none;padding:24px 26px 40px;max-width:1520px;margin:0 auto}
 .view.on{display:block;animation:viewIn var(--t3) var(--ease)}
@@ -1276,6 +1280,57 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
   OG.partesNome = function (n) { var all = String(n || '?').trim().split(/\s+/), p = all.filter(function (w) { return !/^(dr|dra|enf|prof|profa|sr|sra|ft|nutr|psic)\.?$/i.test(w); }); return p.length ? p : all; };
   OG.primeiroNome = function (n) { return OG.partesNome(n)[0]; };
   OG.iniciais = function (n) { var p = OG.partesNome(n); return ((p[0] || '')[0] + ((p.length > 1 ? p[p.length - 1] : '')[0] || '')).toUpperCase(); };
+  /* ---------- foto do profissional (avatar) ---------- */
+  OG.fotoSrc = function (u) { var f = (u && u.foto) || ''; return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(f) ? f : ''; };
+  OG.avatarIn = function (u) { var f = OG.fotoSrc(u); return f ? '<img src="' + esc(f) + '" alt="">' : esc(OG.iniciais((u && u.nome) || '?')); };
+  OG.avatar = function (u, cls) { return '<span class="av' + (cls ? ' ' + cls : '') + (OG.fotoSrc(u) ? ' foto' : '') + '">' + OG.avatarIn(u) + '</span>'; };
+  /** Abre o seletor de imagem, recorta no centro (quadrado) e reduz para ~240 px em JPEG. */
+  OG.escolherFoto = function (cb) {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.onchange = function () {
+      var file = inp.files && inp.files[0]; inp.remove(); if (!file) return;
+      if (file.type && !/^image\//.test(file.type)) return OG.toast('Escolha um arquivo de imagem.', 'warn');
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var w = img.naturalWidth, h = img.naturalHeight, s = Math.min(w, h), N = 240, c = document.createElement('canvas'); c.width = c.height = N;
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, N, N); g.imageSmoothingQuality = 'high';
+        g.drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, N, N); URL.revokeObjectURL(url);
+        var q = 0.86, d = c.toDataURL('image/jpeg', q); while (d.length > 45000 && q > 0.4) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+        cb(d);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); OG.toast('Não foi possível abrir esta imagem. Use uma foto JPG ou PNG.', 'warn'); };
+      img.src = url;
+    };
+    inp.click();
+  };
+  /** Grava a foto no servidor e atualiza o que já está na tela. foto = '' remove. */
+  OG.salvarFoto = function (id, foto) {
+    return OG.api('user.foto', { id: id, foto: foto }).then(function (r) {
+      (S.data.usuarios || []).forEach(function (x) { if (x.id === r.id) x.foto = r.foto; });
+      if (S.user && r.id === S.user.id) {
+        S.user.foto = r.foto; S.user.versao = r.versao;
+        var ub = document.querySelector('#ubtn .av'); if (ub) ub.outerHTML = OG.avatar(S.user);
+        $$('.mh-av').forEach(function (b) { b.innerHTML = OG.avatarIn(S.user); b.classList.toggle('foto', !!OG.fotoSrc(S.user)); });
+      }
+      return r;
+    });
+  };
+  /** Janela para a pessoa trocar ou remover a própria foto (ou, para o admin, a de outro usuário). */
+  OG.editarFoto = function (alvo, done) {
+    alvo = alvo || S.user; var proprio = alvo.id === S.user.id;
+    var m = OG.modal({ title: proprio ? 'Minha foto' : 'Foto de ' + alvo.nome, icon: 'camera', size: 'sm',
+      body: '<div style="text-align:center"><div id="ftPrev" style="display:inline-block">' + OG.avatar(alvo, 'xl') + '</div><div class="small muted mt12">A foto aparece no menu, na sua conta e para os colegas da equipe. Prefira uma foto de rosto, bem iluminada.</div></div>',
+      foot: (OG.fotoSrc(alvo) ? '<button class="btn ghost" id="ftDel">' + ic('trash') + 'Remover</button>' : '') + '<div class="sp"></div><button class="btn" data-x>Cancelar</button><button class="btn pri" id="ftEsc">' + ic('camera') + (OG.fotoSrc(alvo) ? 'Trocar foto' : 'Escolher foto') + '</button>' });
+    function salvar(f, bt) {
+      OG.busy(bt, true);
+      OG.salvarFoto(alvo.id, f).then(function (r) { alvo.foto = r.foto; alvo.versao = r.versao; m.close(); OG.toast(f ? 'Foto atualizada.' : 'Foto removida.', 'ok'); if (done) done(r); })
+        .catch(function (e) { OG.busy(bt, false); OG.erro(e); });
+    }
+    $('#ftEsc', m.el).onclick = function () { var bt = this; OG.escolherFoto(function (d) { $('#ftPrev', m.el).innerHTML = OG.avatar({ nome: alvo.nome, foto: d }, 'xl'); salvar(d, bt); }); };
+    var del = $('#ftDel', m.el); if (del) del.onclick = function () { salvar('', this); };
+    return m;
+  };
   OG.idade = function (nasc) { return Engine.idadeEm(nasc); };
   OG.norm = function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); };
   OG.can = function (p) { return S.user && S.user.perms.indexOf(p) >= 0; };
@@ -1791,7 +1846,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       '<div class="gsearch hide-m"><input id="gq" placeholder="Buscar paciente por nome ou prontuário..." autocomplete="off">' + ic('search') + '<div id="gres"></div></div>' +
       '<button class="icbtn only-m" id="gqM" aria-label="Buscar">' + ic('search') + '</button>' +
       '<button class="icbtn" id="bell" aria-label="Notificações">' + ic('bell') + '<span class="dot hide" id="bellN"></span></button>' +
-      '<button class="ubtn" id="ubtn"><span class="av">' + esc(OG.iniciais(u.nome)) + '</span><span class="n"><b>' + esc(u.nome.split(' ').slice(0, 2).join(' ')) + '</b><span>' + esc(u.especialidade || u.perfilNome) + '</span></span>' + ic('chevd', 'sm hide-m') + '</button>';
+      '<button class="ubtn" id="ubtn">' + OG.avatar(u) + '<span class="n"><b>' + esc(u.nome.split(' ').slice(0, 2).join(' ')) + '</b><span>' + esc(u.especialidade || u.perfilNome) + '</span></span>' + ic('chevd', 'sm hide-m') + '</button>';
     $('#bell').onclick = OG.painelNotif;
     $('#ubtn').onclick = function () {
       OG.menu($('#ubtn'), [{ label: 'Minha conta e notificações', icon: 'user', fn: function () { OG.go('config'); } }, { label: 'Alterar senha', icon: 'key', fn: OG.trocarSenha }, '-',
@@ -3690,7 +3745,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var perfis = {}; (S.perfis || []).forEach(function (p) { perfis[p.key] = p.nome; });
     b.innerHTML = '<div class="card-b row wrap" style="gap:10px;padding-bottom:0"><div class="gsearch" style="display:block;width:min(340px,100%)"><input id="auQ" placeholder="Buscar usuário..." value="' + esc(ad.q) + '">' + ic('search') + '</div><div class="sp"></div><button class="btn pri" id="auN">' + ic('userplus') + 'Novo usuário</button></div>' +
       '<div class="twrap" style="padding:12px 8px 8px"><table class="tbl cards"><thead><tr><th>Profissional</th><th>Usuário</th><th>Perfil</th><th>Contato para avisos</th><th>Último acesso</th><th>Situação</th><th></th></tr></thead><tbody>' + l.map(function (u) {
-        return '<tr class="clk" data-u="' + u.id + '"><td class="first"><div class="row"><span class="av sm">' + esc(OG.iniciais(u.nome)) + '</span><div><b>' + esc(u.nome) + '</b><div class="xs muted">' + esc(u.especialidade || '') + (u.registro ? ' · ' + esc(u.registro) : '') + '</div></div></div></td><td data-l="Usuário"><code>' + esc(u.usuario) + '</code></td><td data-l="Perfil">' + esc(perfis[u.perfil] || u.perfil) + '</td>' +
+        return '<tr class="clk" data-u="' + u.id + '"><td class="first"><div class="row">' + OG.avatar(u, 'sm') + '<div><b>' + esc(u.nome) + '</b><div class="xs muted">' + esc(u.especialidade || '') + (u.registro ? ' · ' + esc(u.registro) : '') + '</div></div></div></td><td data-l="Usuário"><code>' + esc(u.usuario) + '</code></td><td data-l="Perfil">' + esc(perfis[u.perfil] || u.perfil) + '</td>' +
           '<td data-l="Avisos" class="small">' + (u.email ? ic('mail', 'sm') + ' ' + esc(u.email) + (u.notifEmail === false ? ' <span class="muted">(desligado)</span>' : '') : '<span class="muted">sem e-mail</span>') + (u.telefone ? '<br>' + ic('phone', 'sm') + ' ' + esc(u.telefone) + (u.notifWhats ? (u.temWhatsKey ? ' ' + OG.badge('WhatsApp ativo', 'ok') : ' ' + OG.badge('falta chave', 'risco')) : '') : '') + '</td>' +
           '<td data-l="Último acesso" class="small">' + (u.ultimoAcesso ? OG.rel(u.ultimoAcesso) : 'nunca') + '</td><td data-l="Situação">' + (u.ativo !== false ? OG.badge('Ativo', 'ok') : OG.badge('Inativo', 'na')) + (u.trocarSenha ? ' ' + OG.badge('senha temporária', 'risco') : '') + '</td><td class="hide-m">' + ic('edit', 'sm') + '</td></tr>';
       }).join('') + '</tbody></table></div>';
@@ -3711,6 +3766,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       '<div class="fld"><label>Registro profissional</label><input class="inp" name="registro" value="' + esc(u.registro || '') + '"></div>' +
       '<div class="fld"><label>Perfil de acesso<span class="req">*</span></label><select class="sel" name="perfil">' + (S.perfis || []).map(function (p) { return '<option value="' + p.key + '"' + (u.perfil === p.key ? ' selected' : '') + '>' + esc(p.nome) + '</option>'; }).join('') + '</select><span class="hint" id="fuPerms"></span></div>' +
       (novo ? '<div class="fld"><label>Senha temporária<span class="req">*</span></label><input class="inp" name="senha" type="password" autocomplete="new-password"><span class="hint">O profissional troca no primeiro acesso. Mínimo 8 caracteres com letras e números.</span></div>' : '<div class="fld"><label>Senha</label><button type="button" class="btn" id="fuSenha">' + ic('key') + 'Definir senha temporária</button></div>') +
+      (novo ? '' : '<div class="fld"><label>Foto</label><div class="row" style="gap:10px"><span id="fuAv">' + OG.avatar(u) + '</span><button type="button" class="btn" id="fuFoto">' + ic('camera') + 'Alterar foto</button>' + (OG.fotoSrc(u) ? '<button type="button" class="btn ghost" id="fuFotoX">' + ic('trash') + 'Remover</button>' : '') + '</div></div>') +
       '<div class="fld full"><label>Permissões adicionais</label><div class="row wrap" style="gap:12px">' + TODAS_PERMS.map(function (pm) { return '<label class="chk"><input type="checkbox" name="px" value="' + pm + '"' + ((u.permissoesExtras || []).indexOf(pm) >= 0 ? ' checked' : '') + '>' + esc(PERM_L[pm]) + '</label>'; }).join('') + '</div></div>' +
       '<div class="fld full row wrap" style="gap:18px;flex-direction:row"><label class="chk"><input type="checkbox" name="ativo"' + (u.ativo !== false ? ' checked' : '') + '>Acesso ativo</label><label class="chk"><input type="checkbox" name="notifEmail"' + (u.notifEmail !== false ? ' checked' : '') + '>Avisos por e-mail</label><label class="chk"><input type="checkbox" name="notifWhats"' + (u.notifWhats ? ' checked' : '') + '>Avisos por WhatsApp</label></div></form>' +
       '<div class="note n-info mt12 small">' + ic('info', 'sm') + '<div>A chave do WhatsApp (CallMeBot) é cadastrada pelo próprio profissional em <b>Configurações</b>, pois depende da ativação no celular dele.</div></div>',
@@ -3722,6 +3778,17 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       var mm = OG.modal({ title: 'Senha temporária para ' + u.nome, icon: 'key', size: 'sm', body: '<input class="inp" type="password" id="nsP" autocomplete="new-password"><div class="hint mt8">O profissional deverá trocá-la no próximo acesso.</div>', foot: '<button class="btn" data-x>Cancelar</button><button class="btn pri" id="nsOk">Definir</button>' });
       $('#nsOk', mm.el).onclick = function () { var bt = this; OG.busy(bt, true); OG.api('user.senha', { id: u.id, senha: $('#nsP', mm.el).value }).then(function () { mm.close(); OG.toast('Senha temporária definida.', 'ok'); }).catch(function (e) { OG.busy(bt, false); OG.erro(e); }); };
     };
+    var fotoSalva = function (bt, d) {
+      OG.busy(bt, true);
+      OG.salvarFoto(u.id, d).then(function (r) {
+        OG.busy(bt, false); u.foto = r.foto; u.versao = r.versao; $('#fuAv', m.el).innerHTML = OG.avatar(u);
+        (ad.users || []).forEach(function (x) { if (x.id === r.id) { x.foto = r.foto; x.versao = r.versao; } });
+        var fx = $('#fuFotoX', m.el); if (fx && !d) fx.remove();
+        OG.toast(d ? 'Foto atualizada.' : 'Foto removida.', 'ok'); if (ad.tab === 'usuarios') aUsers(box);
+      }).catch(function (e) { OG.busy(bt, false); OG.erro(e); });
+    };
+    var ff = $('#fuFoto', m.el); if (ff) ff.onclick = function () { var bt = this; OG.escolherFoto(function (d) { fotoSalva(bt, d); }); };
+    var fx0 = $('#fuFotoX', m.el); if (fx0) fx0.onclick = function () { fotoSalva(this, ''); };
     var opId = OG.uid();
     $('#fuOk', m.el).onclick = function () {
       var v = { id: u.id, versao: u.versao, nome: f.nome.value.trim(), usuario: f.usuario.value.trim().toLowerCase(), email: f.email.value.trim(), telefone: f.telefone.value.trim(), especialidade: f.especialidade.value, registro: f.registro.value.trim(), perfil: f.perfil.value,
@@ -3730,7 +3797,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       var bt = this; OG.busy(bt, true);
       OG.api('user.salvar', v, { opId: novo ? opId : null }).then(function (r) {
         m.close(); ad.users = (ad.users || []).filter(function (x) { return x.id !== r.id; }).concat([r]);
-        OG.merge('usuarios', { id: r.id, usuario: r.usuario, nome: r.nome, especialidade: r.especialidade, perfil: r.perfil, perfilNome: ((S.perfis || []).filter(function (p) { return p.key === r.perfil; })[0] || {}).nome, ativo: r.ativo !== false });
+        OG.merge('usuarios', { id: r.id, usuario: r.usuario, nome: r.nome, especialidade: r.especialidade, perfil: r.perfil, perfilNome: ((S.perfis || []).filter(function (p) { return p.key === r.perfil; })[0] || {}).nome, ativo: r.ativo !== false, foto: r.foto || '' });
         OG.toast(novo ? 'Usuário ' + r.usuario + ' criado. Informe a senha temporária ao profissional.' : 'Usuário atualizado.', 'ok');
         if (ad.tab === 'usuarios') aUsers(box);
       }).catch(function (e) { OG.busy(bt, false); OG.erro(e); });
@@ -3801,9 +3868,9 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     render: function (el) {
       var u = S.user;
       el.innerHTML = '<div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)" id="cfG">' +
-        '<div class="card"><div class="card-h">' + ic('user') + '<h3>Minha conta</h3></div><div class="card-b"><div class="row mb16"><span class="av lg">' + esc(OG.iniciais(u.nome)) + '</span><div><b style="font-size:16px">' + esc(u.nome) + '</b><div class="small muted">@' + esc(u.usuario) + ' · ' + esc(u.perfilNome || u.perfil) + '</div><div class="xs muted">' + esc(u.especialidade || '') + (u.registro ? ' · ' + esc(u.registro) : '') + '</div></div></div>' +
+        '<div class="card"><div class="card-h">' + ic('user') + '<h3>Minha conta</h3></div><div class="card-b"><div class="row mb16"><button type="button" class="av-ed" id="cfFoto" title="Alterar foto" aria-label="Alterar foto">' + OG.avatar(u, 'lg') + '<span class="cam">' + ic('camera') + '</span></button><div><b style="font-size:16px">' + esc(u.nome) + '</b><div class="small muted">@' + esc(u.usuario) + ' · ' + esc(u.perfilNome || u.perfil) + '</div><div class="xs muted">' + esc(u.especialidade || '') + (u.registro ? ' · ' + esc(u.registro) : '') + '</div></div></div>' +
         '<div class="note n-info mb16 small">' + ic('share', 'sm') + '<div>Seu usuário para receber pacientes compartilhados: <b>' + esc(u.usuario) + '</b></div></div>' +
-        '<button class="btn" id="cfSenha">' + ic('key') + 'Alterar senha</button> <button class="btn ghost" id="cfSair">' + ic('logout') + 'Sair</button></div></div>' +
+        '<button class="btn" id="cfFotoB">' + ic('camera') + (OG.fotoSrc(u) ? 'Trocar foto' : 'Adicionar foto') + '</button> <button class="btn" id="cfSenha">' + ic('key') + 'Alterar senha</button> <button class="btn ghost" id="cfSair">' + ic('logout') + 'Sair</button></div></div>' +
         '<div class="card"><div class="card-h">' + ic('bell') + '<h3>Avisos de pendências</h3></div><div class="card-b"><div class="col">' +
         '<div class="small muted">Você recebe um resumo pela manhã com reavaliações e intervenções que vencem hoje ou ' + (Number(S.config.antecedenciaDias) === 1 ? 'amanhã' : 'nos próximos ' + S.config.antecedenciaDias + ' dias') + ', atrasadas e alertas novos. Sem dados de pacientes na mensagem.</div>' +
         (!S.config.canalEmail && !S.config.canalWhats ? '<div class="note n-warn small">' + ic('info', 'sm') + '<div>Os avisos externos ainda não foram ativados pela administração (exigem autorização institucional). Você pode deixar seus dados prontos.</div></div>' : '') +
@@ -3816,6 +3883,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
         '<div class="fld"><label>Chave (apikey) do CallMeBot ' + (u.temWhatsKey ? OG.badge('cadastrada', 'ok') : '') + '</label><input class="inp" id="pK" type="password" autocomplete="off" placeholder="' + (u.temWhatsKey ? 'manter a chave atual' : 'cole a apikey recebida') + '">' + (u.temWhatsKey ? '<label class="chk mt8"><input type="checkbox" id="pKR">Remover chave cadastrada</label>' : '') + '</div>' +
         '<div class="row wrap" style="gap:8px"><button class="btn pri" id="pOk">' + ic('save') + 'Salvar preferências</button><button class="btn" id="pTest">' + ic('send') + 'Enviar teste</button></div><div id="pRes"></div></div></div></div></div>';
       if (window.innerWidth < 1000) $('#cfG', el).style.gridTemplateColumns = '1fr';
+      $('#cfFoto', el).onclick = $('#cfFotoB', el).onclick = function () { OG.editarFoto(null, function () { OG.renderView('config'); }); };
       $('#cfSenha', el).onclick = function () { OG.trocarSenha(false); };
       $('#cfSair', el).onclick = OG.logout;
       $('#pOk', el).onclick = function () {
@@ -3899,6 +3967,8 @@ body.is-m .mh{display:block;position:relative;color:#fff;background:var(--mgrad)
 .mh-ib .dt.pulse{animation:dotPulse 1.6s infinite}
 .mh-av{width:42px;height:42px;border-radius:50%;border:0;background:#E7F4F0;color:#0B5F59;font-weight:700;font-size:15px;margin-left:4px;box-shadow:0 0 0 3px rgba(255,255,255,.18);transition:transform .15s}
 .mh-av:active{transform:scale(.92)}
+.mh-av.foto{padding:0;overflow:hidden;background:#fff}.mh-av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.mm-pf .av-ed .cam{width:26px;height:26px}
 @keyframes dotPulse{0%,100%{box-shadow:0 0 0 0 rgba(229,72,77,.6)}50%{box-shadow:0 0 0 6px rgba(229,72,77,0)}}
 /* modo página interna: compacto + barra branca arredondada */
 body.is-m .top.m-inner .mh{padding:calc(var(--sat) + 10px) 16px 30px}
@@ -4336,7 +4406,7 @@ body.is-m .view.on{animation:mViewIn .32s var(--mease)}
   function acoes(cls) {
     return '<div class="' + cls + '"><button class="mh-ib tap" data-mh="busca" aria-label="Buscar">' + ic('search') + '</button>' +
       '<button class="mh-ib tap" data-mh="notif" aria-label="Notificações">' + ic('bell') + '<span class="dt hide" data-mh-n></span></button>' +
-      '<button class="mh-av" data-mh="perfil" aria-label="Perfil">' + esc(OG.iniciais(S.user.nome)) + '</button></div>';
+      '<button class="mh-av' + (OG.fotoSrc(S.user) ? ' foto' : '') + '" data-mh="perfil" aria-label="Perfil">' + OG.avatarIn(S.user) + '</button></div>';
   }
   var origChrome = OG.renderChrome;
   OG.renderChrome = function () {
@@ -4738,7 +4808,7 @@ body.is-m .view.on{animation:mViewIn .32s var(--mease)}
       var mods = OG.NAV.filter(function (n) { return !n.sep && ['inicio', 'pacientes', 'alertas', 'config'].indexOf(n.k) < 0 && (n.perm ? OG.can(n.perm) : n.anyPerm ? n.anyPerm.some(OG.can) : true); });
       var notOn = u.notifEmail !== false || u.notifWhats === true;
       el.innerHTML = '<h1 class="mm-t">Perfil e Configurações</h1>' +
-        '<div class="stg"><div class="mm-pf"><div class="r1"><span class="av">' + esc(OG.iniciais(u.nome)) + '</span><div style="flex:1;min-width:0"><h2>' + esc(OG.partesNome(u.nome).join(' ')) + '</h2><div class="chips">' + (u.especialidade ? '<span>' + ic('stethoscope') + esc(u.especialidade) + '</span>' : '') + '<span class="g">' + ic('users') + esc(u.perfilNome || '') + '</span></div>' +
+        '<div class="stg"><div class="mm-pf"><div class="r1"><button type="button" class="av-ed tap" id="mmFoto" aria-label="Alterar foto">' + OG.avatar(u) + '<span class="cam">' + ic('camera') + '</span></button><div style="flex:1;min-width:0"><h2>' + esc(OG.partesNome(u.nome).join(' ')) + '</h2><div class="chips">' + (u.especialidade ? '<span>' + ic('stethoscope') + esc(u.especialidade) + '</span>' : '') + '<span class="g">' + ic('users') + esc(u.perfilNome || '') + '</span></div>' +
         '<div class="inst">' + ic('building') + 'HE-UFPel • Hospital Escola – UFPel</div></div><button class="ed tap" data-go="config" aria-label="Editar">' + ic('edit') + '</button></div>' +
         (OG.can('clinico.ver') ? '<div class="mm-st"><button data-go="avaliacao"><span class="si">' + ic('users') + '</span><span><b data-count="' + nAv + '">0</b><small>Avaliações realizadas</small></span></button><button data-go="plano"><span class="si">' + ic('clipcheck') + '</span><span><b data-count="' + Object.keys(nPl).length + '">0</b><small>Planos de cuidado ativos</small></span></button><button data-go="alertas"><span class="si r">' + ic('bell') + '</span><span><b class="r" data-count="' + nAl + '">0</b><small>Alertas pendentes</small></span></button></div>' : '') + '</div>' +
         '<div class="m-sec">' + ic('grid') + '<h3>Acesso rápido</h3></div><div class="mm-grid">' + mods.map(function (n) { var bd = n.badge ? n.badge() : 0; return '<button class="tap" data-go="' + n.k + '">' + ic(n.i) + '<span>' + esc(n.l.replace('Avaliação Geriátrica', 'Avaliações').replace('Protocolos e Regras', 'Protocolos').replace('Plano de Cuidado', 'Plano de cuidado')) + '</span>' + (bd ? '<span class="bd">' + bd + '</span>' : '') + '</button>'; }).join('') + '</div>' +
@@ -4753,6 +4823,7 @@ body.is-m .view.on{animation:mViewIn .32s var(--mease)}
         '<button class="mm-out tap" id="mmSair">' + ic('logout') + 'Sair da conta</button></div>';
       $$('[data-go]', el).forEach(function (b) { b.onclick = function () { OG.go(b.dataset.go); }; });
       $('#mmSair', el).onclick = OG.logout;
+      $('#mmFoto', el).onclick = function () { OG.editarFoto(null, function () { OG.renderView('mais'); }); };
       $('#mmNot', el).onclick = function () {
         var sw = $('#mmSw', el), on = !sw.classList.contains('on'); sw.classList.toggle('on', on);
         OG.api('user.prefs', { email: u.email || '', telefone: u.telefone || '', notifEmail: on, notifWhats: on ? !!u.notifWhats : false }, { silent: true }).then(function (r) { u.notifEmail = on; if (!on) u.notifWhats = false; if (r && r.id) Object.keys(r).forEach(function (k) { u[k] = r[k]; }); OG.toast(on ? 'Avisos por e-mail ativados.' : 'Avisos desativados.', 'ok'); })
@@ -4770,7 +4841,7 @@ body.is-m .view.on{animation:mViewIn .32s var(--mease)}
       $('#mmAj', el).onclick = function () {
         var adm = S.data.usuarios.filter(function (x) { return x.ativo && /admin/i.test(x.perfil || ''); });
         OG.modal({ title: 'Ajuda e suporte', icon: 'help', body: '<div class="col" style="gap:10px">' + [['plus', 'Botão central (+): novo paciente, nova avaliação, intervenções e reavaliações.'], ['clipcheck', 'A avaliação salva sozinha. Você pode sair e continuar depois do mesmo ponto.'], ['history', 'Respostas anteriores aparecem como referência e só entram após sua confirmação.'], ['share', 'Para dividir um caso, use Enviar no perfil do paciente e informe o usuário do colega.']].map(function (t) { return '<div class="list-it" style="cursor:default;align-items:flex-start">' + ic(t[0]) + '<span class="small">' + t[1] + '</span></div>'; }).join('') + '</div>' +
-          '<h4 class="mt16 mb12">Contato com a administração</h4>' + (adm.length ? adm.map(function (a) { return '<div class="list-it" style="cursor:default"><span class="av sm">' + esc(OG.iniciais(a.nome)) + '</span><span><b class="small">' + esc(a.nome) + '</b><div class="xs muted">@' + esc(a.usuario) + '</div></span></div>'; }).join('') : '<div class="small muted">Procure a coordenação do serviço.</div>') });
+          '<h4 class="mt16 mb12">Contato com a administração</h4>' + (adm.length ? adm.map(function (a) { return '<div class="list-it" style="cursor:default">' + OG.avatar(a, 'sm') + '<span><b class="small">' + esc(a.nome) + '</b><div class="xs muted">@' + esc(a.usuario) + '</div></span></div>'; }).join('') : '<div class="small muted">Procure a coordenação do serviço.</div>') });
       };
       $('#mmSob', el).onclick = function () { OG.modal({ title: 'Sobre o aplicativo', icon: 'info', body: '<div style="text-align:center;padding:6px 0 10px"><div style="width:86px;height:86px;margin:0 auto;color:var(--p)">' + OG.tree({ anim: true, mono: true }) + '</div><h2 class="mt12">OncoGeriatria HE-UFPel</h2><div class="muted small">Avaliação Geriátrica Ampla em Oncologia</div><div class="mt12 small">Versão ' + esc((S.app && S.app.versao) || '1.0.0') + '</div><div class="xs muted mt12">Ferramenta de apoio à decisão clínica. Não substitui o julgamento profissional. Escalas e pontos de corte conforme protocolos publicados no sistema.</div></div>' }); };
     }
