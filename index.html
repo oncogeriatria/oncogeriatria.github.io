@@ -621,6 +621,23 @@ var Engine = (function () {
     'Ovário', 'Útero / colo do útero', 'Cabeça e pescoço', 'Linfoma', 'Mieloma múltiplo', 'Leucemia', 'Melanoma / pele', 'Sistema nervoso central', 'Outro'];
   // Sugestão (não automática) de trato GI/GU para o CARG — exige confirmação do profissional.
   var SUGESTAO_GIGU = { 'Colorretal': 1, 'Estômago': 1, 'Esôfago': 1, 'Pâncreas': 1, 'Fígado e vias biliares': 1, 'Próstata': 1, 'Bexiga': 1, 'Rim': 1 };
+  var HEMATO = { 'Linfoma': 1, 'Mieloma múltiplo': 1, 'Leucemia': 1 };
+  // Nº de drogas citotóxicas dos esquemas mais comuns (sugestão para o CARG — sempre confirmada pelo profissional).
+  var REGIMES = { FOLFOX: 2, FOLFIRI: 2, FOLFIRINOX: 3, FOLFOXIRI: 3, CAPOX: 2, XELOX: 2, XELIRI: 2, CAPIRI: 2, FLOT: 3, DCF: 3, ECF: 3, ECX: 3, EOX: 3,
+    AC: 2, EC: 2, TC: 2, TAC: 3, CMF: 3, FEC: 3, CAF: 3, CHOP: 3, RCHOP: 3, CVP: 2, RCVP: 2, ABVD: 4, BEP: 3, EP: 2, GEMCIS: 2, GEMCARBO: 2, CARBOTAXOL: 2,
+    GEMOX: 2, ACT: 2, GEMNAB: 2, VAC: 3, MVAC: 4, DDMVAC: 4, IROX: 2, XP: 2, FP: 2, LV5FU2: 1, DEGRAMONT: 1 };
+  function contarDrogas(esq) {
+    var s = String(esq || '').trim(); if (!s) return null;
+    var partes = s.split(/\s*(?:\+|,|;|\/|\s+e\s+|\s+com\s+)\s*/i).filter(function (x) { return x && /[a-z]/i.test(x); });
+    if (!partes.length) return null;
+    var tot = 0;
+    partes.forEach(function (p) {
+      var k = p.toUpperCase().normalize ? p.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '') : p.toUpperCase();
+      k = k.split(/\s+/)[0].replace(/[^A-Z0-9]/g, '').replace(/^M(?=FOLF)/, '').replace(/\d+$/, '');
+      tot += REGIMES[k] || 1;
+    });
+    return Math.min(tot, 10);
+  }
 
   var LAWTON_ITENS = [['law_tel', 'Telefone'], ['law_transp', 'Viagens / transporte'], ['law_compras', 'Compras'], ['law_refeicoes', 'Preparo de refeições'],
     ['law_dom_leve', 'Tarefas domésticas leves'], ['law_dom_pesada', 'Tarefas domésticas pesadas'], ['law_med', 'Medicamentos'], ['law_fin', 'Finanças'],
@@ -680,6 +697,55 @@ var Engine = (function () {
     ['cm_dm', 'Diabetes'], ['cm_avc', 'Doença cerebrovascular'], ['cm_neuro', 'Neuropatia periférica preexistente'],
     ['cm_visual', 'Déficit visual'], ['cm_auditivo', 'Déficit auditivo']];
 
+  // Itens do Charlson que recebem sugestão a partir das condições específicas (módulo 6) e do tumor (módulo 1).
+  var CH_AUTO = { ch_icc: 1, ch_dpoc: 1, ch_avc: 1, ch_dm: 1, ch_dm_lesao: 1, ch_renal: 1, ch_hep_leve: 1, ch_hep_grave: 1, ch_tumor: 1, ch_metast: 1, ch_leucemia: 1, ch_linfoma: 1 };
+  // Condição específica (m6) → nome e CID-10 para a lista estruturada.
+  var COMORB_CID = { cm_ic: ['Insuficiência cardíaca', 'I50'], cm_renal: ['Doença renal crônica', 'N18'], cm_hepat: ['Doença hepática crônica', 'K76'], cm_dpoc: ['DPOC', 'J44'],
+    cm_dm: ['Diabetes mellitus tipo 2', 'E11'], cm_avc: ['Sequela de doença cerebrovascular', 'I69'], cm_neuro: ['Polineuropatia', 'G62'], cm_visual: ['Baixa visão / cegueira', 'H54'], cm_auditivo: ['Perda de audição', 'H91'] };
+
+  // CID-10 — neoplasias malignas (categorias de 3 caracteres mais usadas). Tipo de tumor → CID sugerido.
+  var CID_ONCO = [['C00', 'Lábio'], ['C01', 'Base da língua'], ['C02', 'Língua'], ['C03', 'Gengiva'], ['C04', 'Assoalho da boca'], ['C05', 'Palato'], ['C06', 'Boca, outras partes'],
+    ['C07', 'Parótida'], ['C09', 'Amígdala'], ['C10', 'Orofaringe'], ['C11', 'Nasofaringe'], ['C13', 'Hipofaringe'], ['C15', 'Esôfago'], ['C16', 'Estômago'], ['C17', 'Intestino delgado'],
+    ['C18', 'Cólon'], ['C19', 'Junção retossigmoide'], ['C20', 'Reto'], ['C21', 'Ânus e canal anal'], ['C22', 'Fígado e vias biliares intra-hepáticas'], ['C23', 'Vesícula biliar'],
+    ['C24', 'Vias biliares, outras'], ['C25', 'Pâncreas'], ['C26', 'Aparelho digestivo, mal definido'], ['C30', 'Cavidade nasal e ouvido médio'], ['C32', 'Laringe'],
+    ['C34', 'Brônquios e pulmões'], ['C37', 'Timo'], ['C38', 'Coração, mediastino e pleura'], ['C40', 'Ossos e cartilagens dos membros'], ['C41', 'Ossos e cartilagens, outros'],
+    ['C43', 'Melanoma maligno da pele'], ['C44', 'Pele, outras neoplasias malignas'], ['C45', 'Mesotelioma'], ['C48', 'Retroperitônio e peritônio'], ['C49', 'Tecido conjuntivo e partes moles'],
+    ['C50', 'Mama'], ['C51', 'Vulva'], ['C53', 'Colo do útero'], ['C54', 'Corpo do útero'], ['C56', 'Ovário'], ['C60', 'Pênis'], ['C61', 'Próstata'], ['C62', 'Testículo'],
+    ['C64', 'Rim'], ['C65', 'Pelve renal'], ['C66', 'Ureter'], ['C67', 'Bexiga'], ['C69', 'Olho e anexos'], ['C71', 'Encéfalo'], ['C73', 'Tireoide'], ['C74', 'Suprarrenal'],
+    ['C77', 'Linfonodos (secundária)'], ['C78', 'Metástase em órgãos respiratórios e digestivos'], ['C79', 'Metástase em outras localizações'], ['C80', 'Localização primária desconhecida'],
+    ['C81', 'Linfoma de Hodgkin'], ['C82', 'Linfoma folicular'], ['C83', 'Linfoma não folicular (inclui difuso de grandes células B)'], ['C84', 'Linfomas de células T'],
+    ['C85', 'Linfoma não Hodgkin, outros'], ['C88', 'Doenças imunoproliferativas malignas'], ['C90', 'Mieloma múltiplo'], ['C91', 'Leucemia linfoide'], ['C92', 'Leucemia mieloide'],
+    ['C93', 'Leucemia monocítica'], ['C95', 'Leucemia de tipo celular não especificado'], ['D46', 'Síndrome mielodisplásica']];
+  var CID_TUMOR = { 'Mama': 'C50', 'Pulmão': 'C34', 'Colorretal': 'C18', 'Estômago': 'C16', 'Esôfago': 'C15', 'Pâncreas': 'C25', 'Fígado e vias biliares': 'C22', 'Próstata': 'C61',
+    'Bexiga': 'C67', 'Rim': 'C64', 'Ovário': 'C56', 'Útero / colo do útero': 'C53', 'Linfoma': 'C83', 'Mieloma múltiplo': 'C90', 'Leucemia': 'C91',
+    'Melanoma / pele': 'C43', 'Sistema nervoso central': 'C71' };
+  var HISTOLOGIAS = ['Adenocarcinoma', 'Carcinoma epidermoide (escamoso)', 'Carcinoma ductal invasivo', 'Carcinoma lobular invasivo', 'Carcinoma de pequenas células',
+    'Carcinoma de não pequenas células (sem outra especificação)', 'Carcinoma urotelial', 'Carcinoma de células renais', 'Carcinoma hepatocelular', 'Colangiocarcinoma',
+    'Carcinoma seroso de alto grau', 'Tumor neuroendócrino', 'GIST', 'Sarcoma', 'Melanoma', 'Glioma / glioblastoma', 'Linfoma difuso de grandes células B', 'Linfoma folicular',
+    'Linfoma de Hodgkin', 'Outro linfoma', 'Mieloma múltiplo', 'Leucemia linfocítica crônica', 'Leucemia mieloide aguda', 'Outra leucemia', 'Outra / não informada'];
+  var HISTO_TUMOR = { 'Colorretal': 'Adenocarcinoma', 'Estômago': 'Adenocarcinoma', 'Pâncreas': 'Adenocarcinoma', 'Próstata': 'Adenocarcinoma',
+    'Bexiga': 'Carcinoma urotelial', 'Rim': 'Carcinoma de células renais', 'Cabeça e pescoço': 'Carcinoma epidermoide (escamoso)', 'Mieloma múltiplo': 'Mieloma múltiplo', 'Melanoma / pele': 'Melanoma' };
+  var METAST_SITIOS = ['Fígado', 'Pulmão', 'Osso', 'Encéfalo', 'Peritônio', 'Pleura', 'Linfonodos distantes', 'Suprarrenal', 'Pele / partes moles', 'Outro'];
+  var ESQUEMAS = ['FOLFOX', 'mFOLFOX6', 'FOLFIRI', 'FOLFIRINOX', 'CAPOX', 'Capecitabina', 'LV5FU2 (5-FU + leucovorina)', 'FLOT', 'Carboplatina + paclitaxel', 'Cisplatina + gencitabina',
+    'Carboplatina + pemetrexede', 'Carboplatina + etoposídeo', 'Docetaxel', 'Paclitaxel semanal', 'Gencitabina', 'Gencitabina + nab-paclitaxel', 'AC (doxorrubicina + ciclofosfamida)',
+    'EC (epirrubicina + ciclofosfamida)', 'TC (docetaxel + ciclofosfamida)', 'CMF', 'R-CHOP', 'R-miniCHOP', 'R-CVP', 'ABVD', 'Bendamustina + rituximabe', 'Temozolomida',
+    'Imunoterapia (pembrolizumabe)', 'Imunoterapia (nivolumabe)', 'Hormonioterapia (tamoxifeno)', 'Hormonioterapia (inibidor de aromatase)', 'Bloqueio androgênico'];
+  // CID-10 — comorbidades frequentes no idoso (sugestões de preenchimento da lista estruturada).
+  var CID_COMORB = [['I10', 'Hipertensão arterial sistêmica'], ['E11', 'Diabetes mellitus tipo 2'], ['E10', 'Diabetes mellitus tipo 1'], ['E78', 'Dislipidemia'], ['E66', 'Obesidade'],
+    ['E03', 'Hipotireoidismo'], ['E05', 'Hipertireoidismo'], ['I50', 'Insuficiência cardíaca'], ['I25', 'Doença isquêmica crônica do coração'], ['I21', 'Infarto agudo do miocárdio'],
+    ['I48', 'Fibrilação atrial / flutter'], ['I35', 'Valvopatia aórtica'], ['I34', 'Valvopatia mitral'], ['I70', 'Aterosclerose / doença arterial periférica'], ['I73', 'Doença vascular periférica'],
+    ['I80', 'Trombose venosa / tromboflebite'], ['I26', 'Embolia pulmonar'], ['I63', 'AVC isquêmico'], ['I61', 'AVC hemorrágico'], ['I69', 'Sequela de doença cerebrovascular'],
+    ['G45', 'Ataque isquêmico transitório'], ['J44', 'DPOC'], ['J45', 'Asma'], ['J84', 'Doença pulmonar intersticial'], ['G47', 'Distúrbio do sono / apneia do sono'],
+    ['N18', 'Doença renal crônica'], ['N40', 'Hiperplasia prostática'], ['K21', 'Doença do refluxo gastroesofágico'], ['K25', 'Úlcera gástrica'],
+    ['K26', 'Úlcera duodenal'], ['K70', 'Doença hepática alcoólica'], ['K74', 'Fibrose e cirrose hepática'], ['K76', 'Doença hepática crônica'], ['B18', 'Hepatite viral crônica'],
+    ['B20', 'Doença pelo HIV'], ['M05', 'Artrite reumatoide'], ['M32', 'Lúpus eritematoso sistêmico'], ['M15', 'Osteoartrose (poliartrose)'], ['M17', 'Gonartrose'], ['M16', 'Coxartrose'],
+    ['M81', 'Osteoporose'], ['M80', 'Osteoporose com fratura'], ['F00', 'Demência na doença de Alzheimer'], ['F01', 'Demência vascular'], ['F03', 'Demência não especificada'],
+    ['G20', 'Doença de Parkinson'], ['G40', 'Epilepsia'], ['G62', 'Polineuropatia'], ['F32', 'Episódio depressivo'], ['F33', 'Transtorno depressivo recorrente'],
+    ['F41', 'Transtorno de ansiedade'], ['F10', 'Uso de álcool'], ['F17', 'Tabagismo'], ['D50', 'Anemia ferropriva'], ['D64', 'Anemia, outras'], ['D69', 'Plaquetopenia / púrpura'],
+    ['H25', 'Catarata senil'], ['H40', 'Glaucoma'], ['H54', 'Baixa visão / cegueira'], ['H91', 'Perda de audição'], ['L89', 'Úlcera por pressão'], ['R32', 'Incontinência urinária'],
+    ['R15', 'Incontinência fecal'], ['R26', 'Alteração da marcha'], ['E43', 'Desnutrição grave'], ['E44', 'Desnutrição moderada / leve'], ['M62.8', 'Sarcopenia']];
+  var VINCULOS = ['Cônjuge', 'Filho(a)', 'Neto(a)', 'Irmão(ã)', 'Nora / genro', 'Sobrinho(a)', 'Amigo(a) / vizinho(a)', 'Cuidador(a) contratado(a)', 'Outro familiar'];
+
   // VES-13 (Saliba et al., 2001; versão brasileira Maia et al., 2012). Idade pontua pelo cadastro.
   var VES_FIS = [['ves_f1', 'curvar-se, agachar ou ajoelhar'], ['ves_f2', 'levantar ou carregar objetos de cerca de 5 kg'], ['ves_f3', 'elevar ou estender os braços acima do ombro'],
     ['ves_f4', 'escrever ou manusear e segurar pequenos objetos'], ['ves_f5', 'andar cerca de 400 metros'], ['ves_f6', 'fazer serviço doméstico pesado (esfregar chão, lavar janelas)']];
@@ -729,11 +795,17 @@ var Engine = (function () {
         { titulo: 'Tumor e tratamento', campos: [
           sel('tumor_tipo', 'Tipo de tumor', opts(TUMORES), { req: 1 }),
           txt('tumor_outro', 'Especifique o tumor', { show: { f: 'tumor_tipo', eq: 'Outro' } }),
-          rad('tumor_gigu', 'Tumor do trato gastrointestinal ou geniturinário?', YN, { req: 1, help: 'Entra no CARG. Confirme mesmo quando sugerido pelo tipo de tumor.' }),
-          sel('estagio', 'Estágio', opts(['I', 'II', 'III', 'IV', 'Não estadiado / não se aplica']), { req: 1 }),
+          txt('cid_tumor', 'CID-10 do tumor', { auto: 'cid_tumor', sug: CID_ONCO.map(function (c) { return c[0] + ' — ' + c[1]; }), ph: 'Digite o código ou o nome (ex.: C50 ou mama)', help: 'Sugerido pelo tipo de tumor. Para detalhar (ex.: C50.4), edite o código.' }),
+          sel('histologia', 'Histologia', opts(HISTOLOGIAS), { auto: 'histologia' }),
+          rad('tumor_gigu', 'Tumor do trato gastrointestinal ou geniturinário?', YN, { req: 1, auto: 'tumor_gigu', help: 'Entra no CARG. Confirme mesmo quando sugerido pelo tipo de tumor.' }),
+          rad('tnm_t', 'Estadiamento — T', opts(['TX', 'T0', 'Tis', 'T1', 'T2', 'T3', 'T4', 'Não se aplica'])),
+          rad('tnm_n', 'Estadiamento — N', opts(['NX', 'N0', 'N1', 'N2', 'N3', 'Não se aplica'])),
+          rad('tnm_m', 'Estadiamento — M', opts(['M0', 'M1', 'MX', 'Não se aplica'])),
+          rad('estagio', 'Estágio', opts(['I', 'II', 'III', 'IV', 'Não estadiado / não se aplica']), { req: 1, auto: 'estagio', help: 'M1 sugere estágio IV. Nos demais casos, escolha pela tabela TNM do tumor.' }),
+          { id: 'metast_sitios', l: 'Locais de metástase', t: 'multi', o: opts(METAST_SITIOS), show: { f: 'estagio', eq: 'IV' } },
           rad('intencao', 'Intenção do tratamento', opts(['Curativa', 'Adjuvante', 'Paliativa']), { req: 1 }),
-          txt('esquema', 'Tratamento proposto (esquema)', { req: 1, ph: 'Ex.: FOLFOX, carboplatina + paclitaxel' }),
-          num('num_drogas', 'Número de drogas do esquema', '', 0, 10, 1, { req: 1, help: 'Mais de 1 droga entra no CARG.' }),
+          txt('esquema', 'Tratamento proposto (esquema)', { req: 1, ph: 'Ex.: FOLFOX, carboplatina + paclitaxel', sug: ESQUEMAS }),
+          num('num_drogas', 'Número de drogas do esquema', '', 0, 10, 1, { req: 1, auto: 'num_drogas', help: 'Contado a partir do esquema (ex.: FOLFOX = 2). Mais de 1 droga entra no CARG.' }),
           rad('dose', 'Dose', [{ v: 'padrao', l: 'Dose padrão' }, { v: 'reduzida', l: 'Dose reduzida' }], { req: 1 })] },
         { titulo: 'Acompanhamento', campos: [
           rad('acompanhante', 'Acompanhante presente na consulta?', YN),
@@ -759,22 +831,22 @@ var Engine = (function () {
           rad('g8_imc', '6. IMC (kg/m²)', [{ v: 'a', l: '< 19', p: 0 }, { v: 'b', l: '19 a < 21', p: 1 }, { v: 'c', l: '21 a < 23', p: 2 }, { v: 'd', l: '≥ 23', p: 3 }], { req: 1, auto: 'g8_imc' }),
           rad('g8_meds', '7. Mais de 3 medicamentos prescritos por dia', [{ v: 'a', l: 'Sim', p: 0 }, { v: 'b', l: 'Não', p: 1 }], { req: 1, auto: 'g8_meds' }),
           rad('g8_saude', '8. Autoavaliação de saúde comparada a pessoas da mesma idade', [{ v: 'a', l: 'Pior', p: 0 }, { v: 'b', l: 'Não sabe', p: 0.5 }, { v: 'c', l: 'Igual', p: 1 }, { v: 'd', l: 'Melhor', p: 2 }], { req: 1 })] },
-        { titulo: 'VES-13', instrumento: 'VES13', show: { f: 'triagem_instr', eq: 'VES13' }, info: 'A idade pontua automaticamente pelo cadastro (75 a 84 anos = 1; 85 ou mais = 3). Escore de 0 a 10.', campos: [
-          rad('ves_saude', 'Comparando com outras pessoas da mesma idade, considera sua saúde:', SAUDE_OPTS, { req: 1 })].concat(
-          VES_FIS.map(function (x) { return rad(x[0], 'Dificuldade para ' + x[1], VES_FIS_OPTS, { req: 1 }); }),
-          VES_AVD.map(function (x) { return rad(x[0], 'Por causa da saúde, precisa de ajuda ou não consegue ' + x[1] + '?', YN, { req: 1 }); })) },
-        { titulo: 'IVCF-20', instrumento: 'IVCF20', show: { f: 'triagem_instr', eq: 'IVCF20' }, info: 'A idade pontua automaticamente pelo cadastro (75 a 84 anos = 1; 85 ou mais = 3). Escore de 0 a 40.', campos: [
-          rad('iv_saude', 'Comparando com outras pessoas da mesma idade, considera sua saúde:', SAUDE_OPTS, { req: 1 })].concat(
-          IVCF_ITENS.map(function (x) { return rad(x[0], x[1], YN, { req: 1 }); })) },
+        { titulo: 'VES-13', instrumento: 'VES13', lote: 'Sem dificuldades', show: { f: 'triagem_instr', eq: 'VES13' }, info: 'A idade pontua automaticamente pelo cadastro (75 a 84 anos = 1; 85 ou mais = 3). Escore de 0 a 10.', campos: [
+          rad('ves_saude', 'Comparando com outras pessoas da mesma idade, considera sua saúde:', SAUDE_OPTS, { req: 1, nl: 'boa' })].concat(
+          VES_FIS.map(function (x) { return rad(x[0], 'Dificuldade para ' + x[1], VES_FIS_OPTS, { req: 1, nl: '0' }); }),
+          VES_AVD.map(function (x) { return rad(x[0], 'Por causa da saúde, precisa de ajuda ou não consegue ' + x[1] + '?', YN, { req: 1, nl: 'nao' }); })) },
+        { titulo: 'IVCF-20', instrumento: 'IVCF20', lote: 'Restantes = Não', show: { f: 'triagem_instr', eq: 'IVCF20' }, info: 'A idade pontua automaticamente pelo cadastro (75 a 84 anos = 1; 85 ou mais = 3). Escore de 0 a 40.', campos: [
+          rad('iv_saude', 'Comparando com outras pessoas da mesma idade, considera sua saúde:', SAUDE_OPTS, { req: 1, nl: 'boa' })].concat(
+          IVCF_ITENS.map(function (x) { return rad(x[0], x[1], YN, x[0] === 'iv_banho' ? { req: 1, nl: 'nao', auto: 'iv_banho' } : { req: 1, nl: 'nao' }); })) },
         { titulo: 'Estado geral (complementar — não substitui a CGA)', campos: [
           sel('ecog', 'ECOG', [{ v: '0', l: '0 — Totalmente ativo', p: 0 }, { v: '1', l: '1 — Restrito a atividades extenuantes', p: 1 }, { v: '2', l: '2 — Deambula, autocuidado; acamado < 50% do dia', p: 2 }, { v: '3', l: '3 — Autocuidado limitado; acamado > 50% do dia', p: 3 }, { v: '4', l: '4 — Completamente incapaz; restrito ao leito', p: 4 }]),
           sel('kps', 'Karnofsky (%)', [100, 90, 80, 70, 60, 50, 40, 30, 20, 10].map(function (n) { return { v: String(n), l: n + '%', p: n }; }))] }
       ] },
     { id: 3, key: 'm3', titulo: 'Atividades básicas de vida diária (Katz)', curto: 'Katz (ABVD)', icon: 'hand', dominio: 'funcao', especialidade: 'Enfermagem',
-      secoes: [{ titulo: 'Katz — marque cada função', instrumento: 'KATZ', campos: KATZ_ITENS.map(function (k) { return rad(k[0], k[1], KATZ_OPTS, { req: 1 }); }) }] },
+      secoes: [{ titulo: 'Katz — marque cada função', instrumento: 'KATZ', lote: 'Independente em tudo', campos: KATZ_ITENS.map(function (k) { return rad(k[0], k[1], KATZ_OPTS, { req: 1, nl: 'ind' }); }) }] },
     { id: 4, key: 'm4', titulo: 'Atividades instrumentais de vida diária (Lawton)', curto: 'Lawton (AIVD)', icon: 'home', dominio: 'funcao', autorrelato: true, especialidade: 'Enfermagem',
       secoes: [
-        { titulo: 'Lawton — versão brasileira (9 itens)', instrumento: 'LAWTON', campos: LAWTON_ITENS.map(function (k) { return rad(k[0], k[1], LAWTON_OPTS, { req: 1 }); }) },
+        { titulo: 'Lawton — versão brasileira (9 itens)', instrumento: 'LAWTON', lote: 'Sem ajuda em tudo', campos: LAWTON_ITENS.map(function (k) { return rad(k[0], k[1], LAWTON_OPTS, { req: 1, nl: '3' }); }) },
         { titulo: 'Uso de medicamentos', campos: [
           sel('quem_administra', 'Quem administra os medicamentos?', opts(['O próprio paciente', 'Cuidador / familiar', 'Profissional de saúde', 'Outro']), { req: 1 })] }
       ] },
@@ -793,20 +865,20 @@ var Engine = (function () {
       ] },
     { id: 6, key: 'm6', titulo: 'Comorbidades', curto: 'Comorbidades', icon: 'activity', dominio: 'comorbidades', especialidade: 'Geriatria',
       secoes: [
-        { titulo: 'Condições específicas', campos: COMORB_ESPEC.map(function (c) { return rad(c[0], c[1], YN, { req: 1 }); }).concat([
+        { titulo: 'Condições específicas', lote: 'Restantes = Não', campos: COMORB_ESPEC.map(function (c) { return rad(c[0], c[1], YN, { req: 1, nl: 'nao' }); }).concat([
           sel('nyha', 'Classe NYHA', opts(['I', 'II', 'III', 'IV']), { show: { f: 'cm_ic', eq: 'sim' } })]) },
         { titulo: 'Lista estruturada de comorbidades (com CID)', campos: [{ id: 'lista', l: 'Comorbidades', t: 'comorbs' }] },
         { titulo: 'Escala de comorbidades', campos: [
           rad('comorb_escala', 'Escala', [{ v: 'CIRSG', l: 'CIRS-G' }, { v: 'CHARLSON', l: 'Charlson' }, { v: 'nenhuma', l: 'Não aplicar' }], { def: 'CIRSG' })] },
-        { titulo: 'CIRS-G — gravidade por sistema (0 a 4)', instrumento: 'CIRSG', show: { f: 'comorb_escala', eq: 'CIRSG' }, campos: CIRSG_SIS.map(function (c) { return sel(c[0], c[1], CIRS_OPTS); }) },
+        { titulo: 'CIRS-G — gravidade por sistema (0 a 4)', instrumento: 'CIRSG', show: { f: 'comorb_escala', eq: 'CIRSG' }, lote: 'Restantes = grau 0', campos: CIRSG_SIS.map(function (c) { return sel(c[0], c[1], CIRS_OPTS, { nl: '0' }); }) },
         { titulo: 'Índice de comorbidade de Charlson', instrumento: 'CHARLSON', show: { f: 'comorb_escala', eq: 'CHARLSON' }, info: 'Condições mais graves substituem as leves (diabetes com lesão, hepatopatia grave, tumor metastático). O escore principal é sem idade; o ajustado pela idade aparece no detalhe.',
-          campos: CHARLSON_ITENS.map(function (c) { return rad(c[0], c[1] + ' (' + c[2] + ')', YN, { req: 1 }); }) }
+          lote: 'Restantes = Não', campos: CHARLSON_ITENS.map(function (c) { return rad(c[0], c[1] + ' (' + c[2] + ')', YN, { req: 1, nl: 'nao', auto: CH_AUTO[c[0]] ? c[0] : undefined }); }) }
       ] },
     { id: 7, key: 'm7', titulo: 'Polifarmácia e segurança medicamentosa', curto: 'Polifarmácia', icon: 'pill', dominio: 'polifarmacia', especialidade: 'Farmácia',
       secoes: [
         { titulo: 'Medicamentos em uso', info: 'Inclua fitoterápicos e suplementos. A contagem é automática. O aplicativo não afirma ausência de interações: marque apenas o que for verificado em fonte clínica validada.', campos: [{ id: 'meds', l: 'Medicamentos', t: 'meds' }] },
         { titulo: 'Adesão', campos: [
-          sel('quem_prepara', 'Quem prepara e administra', opts(['O próprio paciente', 'Cuidador / familiar', 'Profissional de saúde', 'Outro'])),
+          sel('quem_prepara', 'Quem prepara e administra', opts(['O próprio paciente', 'Cuidador / familiar', 'Profissional de saúde', 'Outro']), { auto: 'quem_prepara' }),
           rad('organizador', 'Usa organizador de comprimidos', YN), sel('adesao', 'Adesão referida', opts(['Boa', 'Irregular', 'Ruim', 'Não avaliada']))] }
       ] },
     { id: 8, key: 'm8', titulo: 'Cognição', curto: 'Cognição', icon: 'brain', dominio: 'cognicao', especialidade: 'Geriatria',
@@ -833,9 +905,9 @@ var Engine = (function () {
         { titulo: 'Instrumento', campos: [
           rad('humor_instr', 'Instrumento', [{ v: 'GDS15', l: 'GDS-15' }, { v: 'GDS4', l: 'GDS-4' }], { req: 1, def: 'GDS15' })] },
         { titulo: 'GDS-15 — responda pensando na última semana', instrumento: 'GDS15', show: { f: 'humor_instr', eq: 'GDS15' },
-          campos: GDS_ITENS.map(function (g, i) { return rad(g[0], (i + 1) + '. ' + g[1], YN, { req: 1 }); }) },
+          lote: 'Restantes sem sintoma', campos: GDS_ITENS.map(function (g, i) { return rad(g[0], (i + 1) + '. ' + g[1], YN, { req: 1, nl: g[2] === 'sim' ? 'nao' : 'sim' }); }) },
         { titulo: 'GDS-4 — responda pensando na última semana', instrumento: 'GDS4', show: { f: 'humor_instr', eq: 'GDS4' }, info: 'Versão de D\'Ath et al. (1994): 4 itens retirados do GDS-15. Escore de 0 a 4.',
-          campos: GDS4_ITENS.map(function (g, i) { return rad(g[0], (i + 1) + '. ' + g[1], YN, { req: 1 }); }) }
+          lote: 'Restantes sem sintoma', campos: GDS4_ITENS.map(function (g, i) { return rad(g[0], (i + 1) + '. ' + g[1], YN, { req: 1, nl: g[2] === 'sim' ? 'nao' : 'sim' }); }) }
       ] },
     { id: 10, key: 'm10', titulo: 'Nutrição e sarcopenia', curto: 'Nutrição', icon: 'apple', dominio: 'nutricao', especialidade: 'Nutrição',
       secoes: [
@@ -844,14 +916,14 @@ var Engine = (function () {
         { titulo: 'Escalas', campos: [
           num('man_sf', 'MAN / MAN-SF (escore)', '0–14', 0, 14, 1, { req: 1 }), num('sarc_f', 'SARC-F (escore)', '0–10', 0, 10, 1, { req: 1 }),
           num('panturrilha', 'Circunferência da panturrilha', 'cm', 15, 60, 0.1)] },
-        { titulo: 'Sintomas nutricionais', campos: [rad('disfagia', 'Disfagia', YN), rad('mucosite', 'Mucosite', YN), rad('nauseas', 'Náuseas', YN), rad('denticao', 'Problema de dentição', YN)] }
+        { titulo: 'Sintomas nutricionais', lote: 'Restantes = Não', campos: [rad('disfagia', 'Disfagia', YN, { nl: 'nao' }), rad('mucosite', 'Mucosite', YN, { nl: 'nao' }), rad('nauseas', 'Náuseas', YN, { nl: 'nao' }), rad('denticao', 'Problema de dentição', YN, { nl: 'nao' })] }
       ] },
     { id: 11, key: 'm11', titulo: 'Suporte social e ambiente', curto: 'Suporte social', icon: 'users', dominio: 'social', autorrelato: true, especialidade: 'Serviço social',
       secoes: [
         { titulo: 'Moradia e cuidador', campos: [
-          rad('mora_sozinho', 'Mora sozinho(a)', YN, { req: 1 }), txt('mora_com', 'Com quem mora', { show: { f: 'mora_sozinho', eq: 'nao' } }),
-          txt('cuidador_nome', 'Cuidador principal — nome'), txt('cuidador_vinculo', 'Vínculo'),
-          sel('cuidador_disp', 'Disponibilidade do cuidador', [{ v: 'integral', l: 'Integral' }, { v: 'parcial', l: 'Parcial' }, { v: 'eventual', l: 'Eventual' }, { v: 'sem', l: 'Sem cuidador' }], { req: 1 }),
+          rad('mora_sozinho', 'Mora sozinho(a)', YN, { req: 1 }), txt('mora_com', 'Com quem mora', { show: { f: 'mora_sozinho', eq: 'nao' }, sug: ['Cônjuge', 'Cônjuge e filho(s)', 'Filho(a)', 'Filho(a) e netos', 'Outros familiares', 'Cuidador(a) contratado(a)', 'Instituição de longa permanência'] }),
+          txt('cuidador_nome', 'Cuidador principal — nome', { auto: 'cuidador_nome' }), txt('cuidador_vinculo', 'Vínculo', { sug: VINCULOS }),
+          sel('cuidador_disp', 'Disponibilidade do cuidador', [{ v: 'integral', l: 'Integral' }, { v: 'parcial', l: 'Parcial' }, { v: 'eventual', l: 'Eventual' }, { v: 'sem', l: 'Sem cuidador' }], { req: 1, auto: 'cuidador_disp' }),
           rad('sobrecarga', 'Sobrecarga do cuidador percebida', YN)] },
         { titulo: 'Recursos e ambiente', campos: [
           sel('transporte', 'Transporte até o serviço', opts(['Próprio', 'Familiar / amigos', 'Transporte público', 'Transporte do município', 'Com dificuldade'])),
@@ -864,22 +936,22 @@ var Engine = (function () {
       ] },
     { id: 12, key: 'm12', titulo: 'Síndromes geriátricas e sintomas', curto: 'Síndromes', icon: 'stethoscope', dominio: 'sindromes', especialidade: 'Enfermagem',
       secoes: [
-        { titulo: 'Síndromes geriátricas', campos: [
-          rad('delirium', 'Delirium prévio', YN), rad('incont_urin', 'Incontinência urinária', YN), rad('incont_fecal', 'Incontinência fecal', YN),
-          rad('def_visual', 'Déficit visual', YN),
+        { titulo: 'Síndromes geriátricas', lote: 'Restantes = Não', campos: [
+          rad('delirium', 'Delirium prévio', YN, { nl: 'nao', auto: 'delirium' }), rad('incont_urin', 'Incontinência urinária', YN, { nl: 'nao' }), rad('incont_fecal', 'Incontinência fecal', YN, { nl: 'nao' }),
+          rad('def_visual', 'Déficit visual', YN, { nl: 'nao', auto: 'def_visual' }),
           rad('audicao', 'Audição (entra no CARG)', [{ v: 'excelente', l: 'Excelente' }, { v: 'boa', l: 'Boa' }, { v: 'regular', l: 'Regular' }, { v: 'ruim', l: 'Ruim' }, { v: 'surdez', l: 'Surdez' }], { req: 1 }),
           num('dor', 'Dor (escala numérica)', '0–10', 0, 10, 1, { req: 1 }),
-          rad('insonia', 'Insônia', YN), rad('constipacao', 'Constipação', YN), rad('tontura', 'Tontura', YN), rad('ulcera', 'Úlcera por pressão', YN),
-          rad('osteoporose', 'Osteoporose / fraturas', YN), rad('sangramento', 'Risco de sangramento', YN)] },
-        { titulo: 'ESAS — sintomas (0 a 10)', instrumento: 'ESAS', info: 'Versão ESAS-r com 9 sintomas — conferir a versão brasileira adotada (validação clínica pendente).', campos:
-          ESAS_ITENS.map(function (e) { return num(e[0], e[1], '0–10', 0, 10, 1); }) }
+          rad('insonia', 'Insônia', YN, { nl: 'nao' }), rad('constipacao', 'Constipação', YN, { nl: 'nao' }), rad('tontura', 'Tontura', YN, { nl: 'nao' }), rad('ulcera', 'Úlcera por pressão', YN, { nl: 'nao' }),
+          rad('osteoporose', 'Osteoporose / fraturas', YN, { nl: 'nao' }), rad('sangramento', 'Risco de sangramento', YN, { nl: 'nao' })] },
+        { titulo: 'ESAS — sintomas (0 a 10)', instrumento: 'ESAS', lote: 'Restantes = 0', info: 'Versão ESAS-r com 9 sintomas — conferir a versão brasileira adotada (validação clínica pendente).', campos:
+          ESAS_ITENS.map(function (e) { return num(e[0], e[1], '0–10', 0, 10, 1, { nl: '0' }); }) }
       ] },
     { id: 13, key: 'm13', titulo: 'Risco de toxicidade à quimioterapia', curto: 'Toxicidade (CARG)', icon: 'flask', dominio: 'toxicidade', especialidade: 'Oncologia',
       secoes: [
         { titulo: 'CARG — cenários', instrumento: 'CARG', campos: [{ id: 'carg', l: 'CARG', t: 'carg' }] },
         { titulo: 'Cenário modificado (simulação)', info: 'Altere apenas as variáveis de tratamento. Os dados clínicos originais não são modificados.', campos: [
           rad('dose_b', 'Dose no esquema modificado', [{ v: 'padrao', l: 'Dose padrão' }, { v: 'reduzida', l: 'Dose reduzida' }]),
-          num('drogas_b', 'Número de drogas no esquema modificado', '', 0, 10, 1), txt('esquema_b', 'Descrição do esquema modificado')] },
+          num('drogas_b', 'Número de drogas no esquema modificado', '', 0, 10, 1, { auto: 'drogas_b' }), txt('esquema_b', 'Descrição do esquema modificado', { sug: ESQUEMAS })] },
         { titulo: 'CRASH (opcional)', campos: [rad('crash_usar', 'Aplicar também o CRASH?', YN, { def: 'nao' })] },
         { titulo: 'CRASH (alternativa ao CARG)', instrumento: 'CRASH', show: { f: 'crash_usar', eq: 'sim' }, info: 'Extermann et al., Cancer 2012. Reaproveita o ECOG (módulo 2) e o Lawton (módulo 4). Preencha só os itens abaixo; o MEEM do módulo 8 é usado se este campo ficar vazio.', campos: [
           num('crash_pad', 'Pressão arterial diastólica', 'mmHg', 30, 150, 1, { req: 1 }),
@@ -895,7 +967,7 @@ var Engine = (function () {
           rad('lee_tabaco', 'Fumante atual', YN, { req: 1 }),
           rad('lee_empurrar', 'Dificuldade para empurrar ou puxar objetos grandes (ex.: uma poltrona)', YN, { req: 1 })] },
         { titulo: 'PPS — Palliative Performance Scale', instrumento: 'PPS', info: 'Escolha o nível que melhor descreve o paciente, lendo da esquerda para a direita: deambulação, atividade e doença, autocuidado, ingestão e consciência. Fonte: Victoria Hospice Society (PPS v2).', campos: [
-          sel('pps', 'Nível PPS', PPS_NIVEIS.map(function (x) { return { v: String(x[0]), l: x[0] + '% — ' + x[1], p: x[0] }; }))] },
+          sel('pps', 'Nível PPS', PPS_NIVEIS.map(function (x) { return { v: String(x[0]), l: x[0] + '% — ' + x[1], p: x[0] }; }), { auto: 'pps', help: 'Sugerido pelo Karnofsky do módulo 2 (escalas parecidas). Confirme ou ajuste.' })] },
         { titulo: 'Estimativa clínica', campos: [
           sel('expectativa', 'Expectativa de vida estimada', opts(['< 1 ano', '1 a 5 anos', '5 a 10 anos', '> 10 anos', 'Incerta'])),
           area('estimativa_clinica', 'Fundamentação da estimativa clínica'), area('beneficio', 'Benefício esperado do tratamento')] }
@@ -972,10 +1044,43 @@ var Engine = (function () {
   }
 
   /** Sugestões automáticas para itens objetivos (G8 idade/IMC/medicamentos). */
-  function sugestao(campoAuto, der) {
-    if (campoAuto === 'g8_idade' && der.idade !== null) return der.idade > 85 ? 'a' : (der.idade >= 80 ? 'b' : 'c');
-    if (campoAuto === 'g8_imc' && der.imc !== null) return der.imc < 19 ? 'a' : der.imc < 21 ? 'b' : der.imc < 23 ? 'c' : 'd';
-    if (campoAuto === 'g8_meds' && der.nMeds !== null) return der.nMeds > 3 ? 'a' : 'b';
+  function sugestao(campoAuto, der, d) {
+    der = der || {};
+    if (campoAuto === 'g8_idade' && der.idade !== null && der.idade !== undefined) return der.idade > 85 ? 'a' : (der.idade >= 80 ? 'b' : 'c');
+    if (campoAuto === 'g8_imc' && der.imc !== null && der.imc !== undefined) return der.imc < 19 ? 'a' : der.imc < 21 ? 'b' : der.imc < 23 ? 'c' : 'd';
+    if (campoAuto === 'g8_meds' && der.nMeds !== null && der.nMeds !== undefined) return der.nMeds > 3 ? 'a' : 'b';
+    if (!d) return null;
+    var m1 = M(d, 'm1'), m2 = M(d, 'm2'), m3 = M(d, 'm3'), m4 = M(d, 'm4'), m6 = M(d, 'm6'), m8 = M(d, 'm8'), m13 = M(d, 'm13');
+    var t = m1.tumor_tipo, est = m1.estagio, hem = !!HEMATO[t], estOk = { I: 1, II: 1, III: 1, IV: 1 }[est];
+    function yn(v) { return v === 'sim' || v === 'nao' ? v : null; }
+    function soNao(v) { return v === 'nao' ? 'nao' : null; }
+    var cg;
+    switch (campoAuto) {
+      case 'num_drogas': cg = contarDrogas(m1.esquema); return cg === null ? null : String(cg);
+      case 'drogas_b': cg = contarDrogas(m13.esquema_b); return cg === null ? null : String(cg);
+      case 'tumor_gigu': return !t || t === 'Outro' ? null : (SUGESTAO_GIGU[t] ? 'sim' : 'nao');
+      case 'cid_tumor': if (!CID_TUMOR[t]) return null; for (var i = 0; i < CID_ONCO.length; i++) if (CID_ONCO[i][0] === CID_TUMOR[t]) return CID_ONCO[i][0] + ' — ' + CID_ONCO[i][1]; return null;
+      case 'histologia': return HISTO_TUMOR[t] || null;
+      case 'estagio': return m1.tnm_m === 'M1' ? 'IV' : null;
+      case 'ch_icc': return yn(m6.cm_ic);
+      case 'ch_dpoc': return yn(m6.cm_dpoc);
+      case 'ch_avc': return yn(m6.cm_avc);
+      case 'ch_dm': return yn(m6.cm_dm);
+      case 'ch_dm_lesao': return soNao(m6.cm_dm);
+      case 'ch_renal': return soNao(m6.cm_renal);
+      case 'ch_hep_leve': case 'ch_hep_grave': return soNao(m6.cm_hepat);
+      case 'ch_metast': if (!t) return null; if (hem) return 'nao'; return estOk ? (est === 'IV' ? 'sim' : 'nao') : null;
+      case 'ch_tumor': if (!t) return null; if (hem) return 'nao'; return estOk ? (est === 'IV' ? 'nao' : 'sim') : null;
+      case 'ch_leucemia': return t ? (t === 'Leucemia' ? 'sim' : 'nao') : null;
+      case 'ch_linfoma': return t ? (t === 'Linfoma' ? 'sim' : (t === 'Mieloma múltiplo' ? null : 'nao')) : null;
+      case 'iv_banho': return m3.katz_banho === 'dep' ? 'sim' : m3.katz_banho === 'ind' ? 'nao' : null;
+      case 'delirium': return yn(m8.delirium_prev);
+      case 'def_visual': return yn(m6.cm_visual);
+      case 'quem_prepara': return m4.quem_administra || null;
+      case 'pps': return m2.kps && /^(100|[1-9]0)$/.test(String(m2.kps)) ? String(m2.kps) : null;
+      case 'cuidador_nome': var cp = String(m1.cuidador_principal || '').trim(); return cp && !/^(sem|nenhum|n[aã]o tem)/i.test(cp) ? cp : null;
+      case 'cuidador_disp': return /^(sem|nenhum|n[aã]o tem)/i.test(String(m1.cuidador_principal || '').trim()) ? 'sem' : null;
+    }
     return null;
   }
 
@@ -1429,7 +1534,7 @@ var Engine = (function () {
   function clone(o) { return o === undefined ? undefined : JSON.parse(JSON.stringify(o)); }
 
   return {
-    MODULOS: MODULOS, DOMINIOS: DOMINIOS, OPS: OPS, SUGESTAO_GIGU: SUGESTAO_GIGU, LAWTON_ITENS: LAWTON_ITENS, KATZ_ITENS: KATZ_ITENS,
+    MODULOS: MODULOS, DOMINIOS: DOMINIOS, OPS: OPS, SUGESTAO_GIGU: SUGESTAO_GIGU, CID_COMORB: CID_COMORB, COMORB_CID: COMORB_CID, COMORB_ESPEC: COMORB_ESPEC, contarDrogas: contarDrogas, LAWTON_ITENS: LAWTON_ITENS, KATZ_ITENS: KATZ_ITENS,
     GDS_ITENS: GDS_ITENS, CIRSG_SIS: CIRSG_SIS, ESAS_ITENS: ESAS_ITENS, RESPONDENTE: RESPONDENTE,
     temItens: temItens, lee: lee, modulo: modulo, campoDef: campoDef, idadeEm: idadeEm, derivados: derivados, sugestao: sugestao, calcular: calcular, carg: carg,
     evalCond: evalCond, descreverCond: descreverCond, classificar: classificar, avaliar: avaliar, faltantes: faltantes, respondidos: respondidos,
@@ -3697,6 +3802,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     return Object.keys(d).length ? { dados: d, quando: q } : null;
   }
   /** Textos já usados neste campo em outras avaliações (sugestões de autocompletar). */
+  function unicos(l) { var vis = {}; return l.filter(function (x) { var k = String(x).toLowerCase(); if (vis[k]) return false; vis[k] = 1; return true; }); }
   function sugestoesTexto(k, id) {
     var cont = {};
     S.data.avaliacoes.forEach(function (a) { var v = a.dados && a.dados[k] && a.dados[k][id]; if (typeof v === 'string' && v.trim()) { v = v.trim(); cont[v] = (cont[v] || 0) + 1; } });
@@ -3796,7 +3902,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var na = statusMod(A.mod) === 'nao_aplicavel';
     if (!A.resp[A.mod]) A.resp[A.mod] = meta.respondente || 'profissional';
     // sugestões automáticas (G8): preenche só se vazio, marcando a origem
-    if (ed) m.secoes.forEach(function (s) { s.campos.forEach(function (c) { if (c.auto && !Engine.has(md[c.id])) { var sg = Engine.sugestao(c.auto, der); if (sg) { md[c.id] = sg; marcar(A.mod, c.id, 'sugestao automatica (' + c.auto + ')', true); } } }); });
+    if (ed) m.secoes.forEach(function (s) { s.campos.forEach(function (c) { if (c.auto && !Engine.has(md[c.id])) { var sg = Engine.sugestao(c.auto, der, todosDados()); if (sg) { md[c.id] = sg; marcar(A.mod, c.id, 'sugestao automatica (' + c.auto + ')', true); } } }); });
     // padrões de instrumento
     if (ed) m.secoes.forEach(function (s) { s.campos.forEach(function (c) { if (c.def && !Engine.has(md[c.id])) md[c.id] = c.def; }); });
     var f = $('#avForm', A.el);
@@ -3827,7 +3933,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
   function secaoHTML(m, s, si, md, prevD, prev, ed, der) {
     if (!Engine.secaoVisivel(s, md)) return '';
     var h = '<div class="sec' + (s.critico ? ' crit' : '') + '" data-s="' + si + '"' + (s.critico ? ' style="background:linear-gradient(180deg,#FFF5F5,#fff)"' : '') + '><div class="sec-h">' + (s.critico ? '<span class="ali sev-critica" style="width:30px;height:30px">' + ic('alert', 'sm') + '</span>' : '') + '<h3>' + esc(s.titulo) + '</h3>' +
-      (s.instrumento ? instrBadge(s.instrumento) : '') + '</div>';
+      (s.instrumento ? instrBadge(s.instrumento) : '') + (ed && s.lote && vaziosLote(s, md).length ? '<button class="btn sm ghost lote" data-lote="' + si + '" title="Preenche só as perguntas ainda vazias com a resposta sem alteração. Depois mude as exceções.">' + ic('checkc', 'sm') + esc(s.lote) + ' (' + vaziosLote(s, md).length + ')</button>' : '') + '</div>';
     if (s.info) h += '<div class="note n-info mb12 small">' + ic('info', 'sm') + '<div>' + esc(s.info) + '</div></div>';
     if (s.bloqueado) return h + '<div class="note n-pend">' + ic('lock') + '<div><b>Instrumento bloqueado.</b> ' + esc(s.bloqueado) + '</div></div></div>';
     if (m.key === 'm1' && si === 0) h += '<dl class="kv small mb12"><dt>Idade</dt><dd>' + (der.idade === null ? '—' : der.idade + ' anos') + '</dd><dt>Sexo</dt><dd>' + (pac().sexo === 'F' ? 'Feminino' : 'Masculino') + '</dd></dl>';
@@ -3837,6 +3943,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     if (m.key === 'm10' && si === 0) h += '<div class="row wrap mt8 small" id="m10der" style="gap:16px">' + derTxt(der, true) + '</div>';
     return h + '</div>';
   }
+  function vaziosLote(s, md) { return s.campos.filter(function (c) { return c.nl !== undefined && !Engine.has(md[c.id]) && !(c.show && String(md[c.show.f]) !== String(c.show.eq)); }); }
   function derTxt(der, perda) {
     if (perda) return '<span><span class="muted">IMC atual:</span> <b>' + (der.imc === null ? '—' : String(der.imc).replace('.', ',')) + '</b></span><span><span class="muted">Perda em 3 meses:</span> <b>' + (der.perda3 === null ? '—' : der.perda3 + '%') + '</b></span><span><span class="muted">Perda em 6 meses:</span> <b>' + (der.perda6 === null ? '—' : der.perda6 + '%') + '</b></span>';
     return '<span><span class="muted">IMC (calculado):</span> <b>' + (der.imc === null ? '—' : String(der.imc).replace('.', ',') + ' kg/m²') + '</b></span>';
@@ -3859,7 +3966,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     } else if (c.t === 'num') {
       h += '<div class="row" style="gap:10px;max-width:320px"><input class="inp" data-f="' + c.id + '" type="number" inputmode="decimal" step="' + (c.step || 1) + '" min="' + c.min + '" max="' + c.max + '" value="' + esc(v === undefined ? '' : v) + '"' + dis + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + '>' + (c.u ? '<span class="small muted nowrap">' + esc(c.u) + '</span>' : '') + '</div><div class="ferr" data-err="' + c.id + '"></div>';
     } else if (c.t === 'text') {
-      var sgt = ed ? sugestoesTexto(m.key, c.id) : [];
+      var sgt = ed ? unicos((c.sug || []).concat(sugestoesTexto(m.key, c.id))) : [];
       h += '<input class="inp" data-f="' + c.id + '" value="' + esc(v || '') + '"' + dis + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + ' maxlength="300"' + (sgt.length ? ' list="dl_' + c.id + '" autocomplete="off"' : '') + '>' +
         (sgt.length ? '<datalist id="dl_' + c.id + '">' + sgt.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' : '');
     } else if (c.t === 'area') {
@@ -3880,7 +3987,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       h += '<div class="prev">' + ic('history', 'sm') + ' Anterior (' + dt(prev.quando[c.id]) + '): <b>' + esc(OG.lbl(c, prevD[c.id])) + '</b>' + (c.t === 'date' || /_data$/.test(c.id) ? '' : '') + '<button data-prev="' + c.id + '">Confirmar e usar</button></div>';
     else if (prev && ed && (c.t === 'meds' || c.t === 'comorbs') && Engine.has(prevD[c.id]) && !Engine.has(v))
       h += '<div class="prev">' + ic('history', 'sm') + ' A avaliação de ' + dt(prev.quando[c.id]) + ' tem ' + prevD[c.id].length + ' item(ns). <button data-prev="' + c.id + '">Revisar e importar</button></div>';
-    if (org && org !== 'manual' && Engine.has(v) && org.indexOf('sugestao') !== 0) h += '<div class="xs muted mt8">' + ic('info', 'sm') + ' Origem: ' + esc(org) + '</div>';
+    if (org && org !== 'manual' && Engine.has(v) && org.indexOf('sugestao') !== 0 && org.indexOf('lote') !== 0) h += '<div class="xs muted mt8">' + ic('info', 'sm') + ' Origem: ' + esc(org) + '</div>';
     return h + '</div>';
   }
 
@@ -3899,8 +4006,15 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
   }
   function comorbsHTML(md, ed) {
     var l = md.lista || [], dis = ed ? '' : ' disabled';
-    return '<div id="cmL">' + l.map(function (x, i) { return '<div class="medrow" style="grid-template-columns:2fr 1fr 1.3fr auto" data-i="' + i + '"><input class="inp" data-ck="nome" placeholder="Comorbidade" value="' + esc(x.nome || '') + '"' + dis + '><input class="inp" data-ck="cid" placeholder="CID-10" value="' + esc(x.cid || '') + '"' + dis + ' maxlength="8"><select class="sel" data-ck="controle"' + dis + '><option value="">Controle</option>' + ['Controlada', 'Parcialmente controlada', 'Descompensada'].map(function (t) { return '<option' + (x.controle === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>' + (ed ? '<button class="icbtn" data-cdel="' + i + '">' + ic('trash', 'sm') + '</button>' : '<span></span>') + '</div>'; }).join('') + '</div>' +
-      (ed ? '<button class="btn sm" id="cmAdd">' + ic('plus') + 'Adicionar comorbidade</button>' : '');
+    return '<div id="cmL">' + l.map(function (x, i) { return '<div class="medrow" style="grid-template-columns:2fr 1fr 1.3fr auto" data-i="' + i + '"><input class="inp" data-ck="nome" placeholder="Comorbidade (digite para ver sugestões)" list="dlCmNome" autocomplete="off" value="' + esc(x.nome || '') + '"' + dis + '><input class="inp" data-ck="cid" placeholder="CID-10" list="dlCmCid" autocomplete="off" value="' + esc(x.cid || '') + '"' + dis + ' maxlength="8"><select class="sel" data-ck="controle"' + dis + '><option value="">Controle</option>' + ['Controlada', 'Parcialmente controlada', 'Descompensada'].map(function (t) { return '<option' + (x.controle === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>' + (ed ? '<button class="icbtn" data-cdel="' + i + '">' + ic('trash', 'sm') + '</button>' : '<span></span>') + '</div>'; }).join('') + '</div>' +
+      (ed ? '<datalist id="dlCmNome">' + Engine.CID_COMORB.map(function (c) { return '<option value="' + esc(c[1]) + '">' + esc(c[0]) + '</option>'; }).join('') + '</datalist><datalist id="dlCmCid">' + Engine.CID_COMORB.map(function (c) { return '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>'; }).join('') + '</datalist>' +
+        '<div class="row wrap" style="gap:8px"><button class="btn sm" id="cmAdd">' + ic('plus') + 'Adicionar comorbidade</button>' + (cmFaltam(md).length ? '<button class="btn sm ghost" id="cmTrazer">' + ic('sparkles', 'sm') + 'Trazer as condições marcadas "Sim" acima (' + cmFaltam(md).length + ')</button>' : '') + '</div>' : '');
+  }
+  function cidPorNome(nome) { var x = String(nome || '').trim().toLowerCase(); for (var i = 0; i < Engine.CID_COMORB.length; i++) if (Engine.CID_COMORB[i][1].toLowerCase() === x) return Engine.CID_COMORB[i][0]; return ''; }
+  function nomePorCid(cid) { var x = String(cid || '').trim().toUpperCase(); for (var i = 0; i < Engine.CID_COMORB.length; i++) if (Engine.CID_COMORB[i][0] === x) return Engine.CID_COMORB[i][1]; return ''; }
+  function cmFaltam(md) {
+    var l = md.lista || [], tem = {}; l.forEach(function (x) { if (x.cid) tem[String(x.cid).toUpperCase().substr(0, 3)] = 1; if (x.nome) tem[String(x.nome).toLowerCase()] = 1; });
+    return Object.keys(Engine.COMORB_CID).filter(function (k) { var c = Engine.COMORB_CID[k]; return md[k] === 'sim' && !tem[c[1].substr(0, 3)] && !tem[c[0].toLowerCase()]; });
   }
   function cargHTML() {
     var d = todosDados(), p = pac(), der = Engine.derivados(d, p, av().iniciadaEm), m13 = d.m13 || {};
@@ -3937,6 +4051,14 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var cr = $('#mCorr', f); if (cr) cr.onclick = function () { OG.confirm('Esta avaliação já foi concluída. Descreva o motivo da correção (ficará na auditoria).', { title: 'Corrigir módulo', input: 'Justificativa', inputReq: true, ok: 'Habilitar correção' }).then(function (v) { if (v) { A.just[A.mod] = v; desenharModulo(); } }); };
     var reab = $('#mReab', f); if (reab) reab.onclick = function () { var md = modDados(A.mod); delete md._na_motivo; A.forcarStatus = null; alterar(A.mod, '_na_motivo', '', 'manual', true); salvar(A.mod, { reabrir: true }); };
     var pa = $('#mPrevAll', f); if (pa) pa.onclick = usarTodosAnteriores;
+    $$('[data-lote]', f).forEach(function (b) { b.onclick = function () {
+      var s = m.secoes[+b.dataset.lote], md = modDados(A.mod), l = vaziosLote(s, md); if (!l.length) return;
+      l.forEach(function (c) { md[c.id] = c.nl; marcar(A.mod, c.id, 'lote: sem alteração'); });
+      A.dirty[A.mod] = true; guardarRascunho(A.mod);
+      var sc = $('#content').scrollTop; desenharModulo(); $('#content').scrollTop = sc;
+      agendar(A.mod); atualizarCabecalhoLeve();
+      OG.toast(l.length + ' resposta(s) preenchida(s). Toque nas exceções para mudar.', 'ok');
+    }; });
     $$('#mResp .pill', f).forEach(function (b) { b.onclick = function () { A.resp[A.mod] = b.dataset.r; $$('#mResp .pill', f).forEach(function (x) { x.classList.toggle('on', x === b); }); A.dirty[A.mod] = true; agendar(A.mod); }; });
     // rádios
     $$('.opt input[type=radio]', f).forEach(function (i) {
@@ -3979,9 +4101,13 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var mz = $('#medZero', f); if (mz) mz.onclick = function () { var md = modDados(A.mod); md.meds = []; alterar(A.mod, 'meds', [], 'manual', true); desenharModulo(); };
     var cl = $('#cmL', f);
     if (cl) {
-      $$('.medrow', cl).forEach(function (r) { $$('[data-ck]', r).forEach(function (i) { var h = function () { var md = modDados(A.mod); md.lista[+r.dataset.i][i.dataset.ck] = i.value; alterar(A.mod, 'lista', md.lista, 'manual', true); }; i.oninput = OG.debounce(h, 300); i.onchange = h; }); });
+      $$('.medrow', cl).forEach(function (r) { $$('[data-ck]', r).forEach(function (i) { var h = function () { var md = modDados(A.mod), it = md.lista[+r.dataset.i]; it[i.dataset.ck] = i.value;
+          if (i.dataset.ck === 'nome' && !String(it.cid || '').trim()) { var cc = cidPorNome(i.value); if (cc) { it.cid = cc; $('[data-ck=cid]', r).value = cc; } }
+          if (i.dataset.ck === 'cid') { var nn = nomePorCid(i.value); if (nn && !String(it.nome || '').trim()) { it.nome = nn; $('[data-ck=nome]', r).value = nn; } }
+          alterar(A.mod, 'lista', md.lista, 'manual', true); }; i.oninput = OG.debounce(h, 300); i.onchange = h; }); });
       $$('[data-cdel]', cl).forEach(function (b) { b.onclick = function () { var md = modDados(A.mod); md.lista.splice(+b.dataset.cdel, 1); alterar(A.mod, 'lista', md.lista, 'manual', true); desenharModulo(); }; });
     }
+    var ct = $('#cmTrazer', f); if (ct) ct.onclick = function () { var md = modDados(A.mod), l = md.lista || (md.lista = []); cmFaltam(md).forEach(function (k) { var c = Engine.COMORB_CID[k]; l.push({ nome: c[0], cid: c[1] }); }); alterar(A.mod, 'lista', l, 'condições específicas (confirmado)', true); desenharModulo(); };
     var ca = $('#cmAdd', f); if (ca) ca.onclick = function () { var md = modDados(A.mod); (md.lista || (md.lista = [])).push({ nome: '' }); alterar(A.mod, 'lista', md.lista, 'manual', true); desenharModulo(); };
     // módulo 16
     $$('[data-sugi]', f).forEach(function (b) { b.onclick = function () { var t = b.dataset.sugi, a = calc().alertas.filter(function (x) { return (x.encaminhamento || x.orientacao) === t; })[0] || {}; var real = S.data.alertas.filter(function (x) { return x.avaliacaoId === A.id && x.regraId === a.regraId && x.status !== 'revogado'; })[0];
@@ -4012,7 +4138,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     guardarRascunho(k);
     var mod = Engine.modulo(k);
     // perguntas condicionais dependentes desta resposta → redesenha
-    var dep = mod.secoes.some(function (s) { return (s.show && s.show.f === id) || s.campos.some(function (c) { return c.show && c.show.f === id; }); });
+    var dep = mod.secoes.some(function (s) { return (s.show && s.show.f === id) || s.campos.some(function (c) { return c.show && c.show.f === id; }); }) || (k === 'm6' && !!Engine.COMORB_CID[id]);
     if (dep && !semRedesenho) { var sc = $('#content').scrollTop; desenharModulo(); $('#content').scrollTop = sc; }
     else {
       var q = $('.q[data-c="' + id + '"]', A.el); if (q) q.classList.remove('missing');
@@ -4021,11 +4147,34 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       if (k === 'm1' || k === 'm10') { var der = Engine.derivados(todosDados(), pac(), av().iniciadaEm); var e1 = $('#m1der', A.el); if (e1) e1.innerHTML = derTxt(der); var e2 = $('#m10der', A.el); if (e2) e2.innerHTML = derTxt(der, true); var e3 = $('#m1clcr', A.el); if (e3) e3.innerHTML = '<span class="muted">Clearance de creatinina (Cockcroft-Gault):</span> <b>' + (der.clcr === null ? '—' : String(der.clcr).replace('.', ',') + ' mL/min') + '</b>'; }
       if (k === 'm13') { var cb = $('#cargBox', A.el); if (cb) { cb.innerHTML = cargHTML(); $$('[data-goto]', cb).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); irPara(a.dataset.goto); }; }); } }
     }
+    if (origem === 'manual' && !semRedesenho) sugestoesVivas(k, id);
     desenharLateral();
     atualizarCabecalhoLeve();
     // alerta crítico: salva imediatamente
     if (k === 'm9' && id === 'ideacao' && val === 'sim') { alertaCriticoLocal(); salvar(k); return; }
     agendar(k);
+  }
+  /* sugestões que dependem de outra resposta do mesmo módulo: preenche só campos vazios ou ainda não confirmados */
+  function sugestoesVivas(k, origemId) {
+    if (k !== A.mod || !editavel()) return;
+    var m = Engine.modulo(k), md = modDados(k), ori = A.origens[k] || {}, mud = [];
+    var cdef = Engine.campoDef(k, origemId); if (cdef && cdef.auto) return;
+    var der = Engine.derivados(todosDados(), pac(), av().iniciadaEm), d = todosDados();
+    m.secoes.forEach(function (s) { s.campos.forEach(function (c) {
+      if (!c.auto || c.id === origemId) return;
+      var livre = !Engine.has(md[c.id]) || String(ori[c.id] || '').indexOf('sugestao automatica') === 0;
+      if (!livre) return;
+      var sg = Engine.sugestao(c.auto, der, d);
+      if (sg && String(sg) !== String(md[c.id])) { md[c.id] = sg; marcar(k, c.id, 'sugestao automatica (' + c.auto + ')'); mud.push(c); }
+    }); });
+    if (!mud.length) return;
+    var f = $('#avForm', A.el), prev = historico(k), prevD = prev ? prev.dados : {}, depende = false;
+    mud.forEach(function (c) {
+      var q = $('.q[data-c="' + c.id + '"]', f); if (q) q.outerHTML = campoHTML(m, c, md, prevD, prev, true, der);
+      if (m.secoes.some(function (s) { return (s.show && s.show.f === c.id) || s.campos.some(function (x) { return x.show && x.show.f === c.id; }); })) depende = true;
+    });
+    if (depende) { var sc = $('#content').scrollTop; desenharModulo(); $('#content').scrollTop = sc; } else bindForm(f, m, true, der);
+    guardarRascunho(k);
   }
   var atualizarCabecalhoLeve = OG.debounce(function () { atualizarCabecalho(); }, 600);
   function agendar(k) { clearTimeout(A.timer[k]); A.timer[k] = setTimeout(function () { salvar(k); }, AUTOSAVE_MS); estadoSalvar(); }
