@@ -588,6 +588,8 @@ window.DEV_API = function (req) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req) })
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
 };
+/* modo offline: guarda o aplicativo no aparelho para abrir sem internet */
+if ('serviceWorker' in navigator && location.protocol === 'https:') { window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { }); }); }
 </script>
 <script>
 /* GERADO AUTOMATICAMENTE por tools/build.ps1 a partir de 06_Escalas.gs. NÃ£o edite aqui. */
@@ -658,6 +660,42 @@ var Engine = (function () {
     ['cm_dm', 'Diabetes'], ['cm_avc', 'Doença cerebrovascular'], ['cm_neuro', 'Neuropatia periférica preexistente'],
     ['cm_visual', 'Déficit visual'], ['cm_auditivo', 'Déficit auditivo']];
 
+  // VES-13 (Saliba et al., 2001; versão brasileira Maia et al., 2012). Idade pontua pelo cadastro.
+  var VES_FIS = [['ves_f1', 'curvar-se, agachar ou ajoelhar'], ['ves_f2', 'levantar ou carregar objetos de cerca de 5 kg'], ['ves_f3', 'elevar ou estender os braços acima do ombro'],
+    ['ves_f4', 'escrever ou manusear e segurar pequenos objetos'], ['ves_f5', 'andar cerca de 400 metros'], ['ves_f6', 'fazer serviço doméstico pesado (esfregar chão, lavar janelas)']];
+  var VES_FIS_OPTS = [{ v: '0', l: 'Nenhuma, pouca ou média dificuldade', p: 0 }, { v: '1', l: 'Muita dificuldade ou incapaz', p: 1 }];
+  var VES_AVD = [['ves_a1', 'fazer compras de itens pessoais'], ['ves_a2', 'lidar com dinheiro'], ['ves_a3', 'atravessar o quarto andando'], ['ves_a4', 'realizar tarefas domésticas leves'], ['ves_a5', 'tomar banho']];
+  var SAUDE_OPTS = [{ v: 'boa', l: 'Excelente, muito boa ou boa', p: 0 }, { v: 'ruim', l: 'Regular ou ruim', p: 1 }];
+
+  // IVCF-20 (Moraes et al., 2016). [id, pergunta, pontos, grupo]. Idade pontua pelo cadastro; AIVD vale no máximo 4.
+  var IVCF_ITENS = [
+    ['iv_compras', 'Por causa da saúde ou condição física, deixou de fazer compras?', 4, 'aivd'],
+    ['iv_dinheiro', 'Deixou de controlar o dinheiro, os gastos ou de pagar as contas?', 4, 'aivd'],
+    ['iv_domestico', 'Deixou de realizar pequenos trabalhos domésticos (lavar louça, arrumar a casa, limpeza leve)?', 4, 'aivd'],
+    ['iv_banho', 'Deixou de tomar banho sozinho(a)?', 6],
+    ['iv_esq', 'Algum familiar ou amigo falou que você está ficando esquecido(a)?', 1],
+    ['iv_esq_piora', 'Este esquecimento está piorando nos últimos meses?', 1],
+    ['iv_esq_impede', 'Este esquecimento está impedindo a realização de alguma atividade do cotidiano?', 2],
+    ['iv_desanimo', 'No último mês, ficou com desânimo, tristeza ou desesperança?', 2],
+    ['iv_interesse', 'No último mês, perdeu o interesse ou o prazer em atividades antes prazerosas?', 2],
+    ['iv_bracos', 'É incapaz de elevar os braços acima do nível do ombro?', 1],
+    ['iv_maos', 'É incapaz de manusear ou segurar pequenos objetos?', 1],
+    ['iv_aerobica', 'Tem alguma destas condições: perda de peso não intencional (≥ 4,5 kg ou 5% no último ano, 6 kg em 6 meses ou 3 kg no último mês); IMC < 22 kg/m²; panturrilha < 31 cm; marcha de 4 m em mais de 5 s?', 2],
+    ['iv_marcha', 'Tem dificuldade para caminhar capaz de impedir alguma atividade do cotidiano?', 2],
+    ['iv_quedas', 'Teve duas ou mais quedas no último ano?', 2],
+    ['iv_incont', 'Perde urina ou fezes sem querer, em algum momento?', 2],
+    ['iv_visao', 'Tem problema de visão capaz de impedir alguma atividade do cotidiano? (óculos ou lentes são permitidos)', 2],
+    ['iv_audicao', 'Tem problema de audição capaz de impedir alguma atividade do cotidiano? (aparelho auditivo é permitido)', 2],
+    ['iv_comorb', 'Tem alguma destas condições: 5 ou mais doenças crônicas; 5 ou mais medicamentos diferentes por dia; internação nos últimos 6 meses?', 4]];
+
+  // Índice de comorbidade de Charlson (Charlson et al., 1987). [id, condição, peso]
+  var CHARLSON_ITENS = [['ch_iam', 'Infarto do miocárdio (história)', 1], ['ch_icc', 'Insuficiência cardíaca congestiva', 1], ['ch_dvp', 'Doença vascular periférica (inclui aneurisma de aorta ≥ 6 cm)', 1],
+    ['ch_avc', 'Doença cerebrovascular (AVC ou AIT)', 1], ['ch_demencia', 'Demência', 1], ['ch_dpoc', 'Doença pulmonar crônica', 1], ['ch_colag', 'Doença do tecido conjuntivo', 1],
+    ['ch_ulcera', 'Úlcera péptica', 1], ['ch_hep_leve', 'Doença hepática leve (sem hipertensão portal)', 1], ['ch_dm', 'Diabetes sem lesão de órgão-alvo', 1],
+    ['ch_hemi', 'Hemiplegia ou paraplegia', 2], ['ch_renal', 'Doença renal moderada ou grave', 2], ['ch_dm_lesao', 'Diabetes com lesão de órgão-alvo', 2],
+    ['ch_tumor', 'Tumor sólido sem metástase (últimos 5 anos)', 2], ['ch_leucemia', 'Leucemia', 2], ['ch_linfoma', 'Linfoma', 2],
+    ['ch_hep_grave', 'Doença hepática moderada ou grave', 3], ['ch_metast', 'Tumor sólido metastático', 6], ['ch_aids', 'AIDS', 6]];
+
   var ESAS_ITENS = [['esas_dor', 'Dor'], ['esas_cansaco', 'Cansaço'], ['esas_sonolencia', 'Sonolência'], ['esas_nausea', 'Náusea'],
     ['esas_apetite', 'Falta de apetite'], ['esas_dispneia', 'Falta de ar'], ['esas_depressao', 'Depressão'], ['esas_ansiedade', 'Ansiedade'],
     ['esas_bemestar', 'Bem-estar']];
@@ -701,8 +739,13 @@ var Engine = (function () {
           rad('g8_imc', '6. IMC (kg/m²)', [{ v: 'a', l: '< 19', p: 0 }, { v: 'b', l: '19 a < 21', p: 1 }, { v: 'c', l: '21 a < 23', p: 2 }, { v: 'd', l: '≥ 23', p: 3 }], { req: 1, auto: 'g8_imc' }),
           rad('g8_meds', '7. Mais de 3 medicamentos prescritos por dia', [{ v: 'a', l: 'Sim', p: 0 }, { v: 'b', l: 'Não', p: 1 }], { req: 1, auto: 'g8_meds' }),
           rad('g8_saude', '8. Autoavaliação de saúde comparada a pessoas da mesma idade', [{ v: 'a', l: 'Pior', p: 0 }, { v: 'b', l: 'Não sabe', p: 0.5 }, { v: 'c', l: 'Igual', p: 1 }, { v: 'd', l: 'Melhor', p: 2 }], { req: 1 })] },
-        { titulo: 'VES-13', instrumento: 'VES13', show: { f: 'triagem_instr', eq: 'VES13' }, bloqueado: 'Os itens do VES-13 não constam no documento original. Instrumento bloqueado até a equipe clínica fornecer e aprovar a versão adotada.', campos: [] },
-        { titulo: 'IVCF-20', instrumento: 'IVCF20', show: { f: 'triagem_instr', eq: 'IVCF20' }, bloqueado: 'Os 20 itens do IVCF-20 não constam no documento original. Instrumento bloqueado até a equipe clínica fornecer e aprovar a versão adotada.', campos: [] },
+        { titulo: 'VES-13', instrumento: 'VES13', show: { f: 'triagem_instr', eq: 'VES13' }, info: 'A idade pontua automaticamente pelo cadastro (75 a 84 anos = 1; 85 ou mais = 3). Escore de 0 a 10.', campos: [
+          rad('ves_saude', 'Comparando com outras pessoas da mesma idade, considera sua saúde:', SAUDE_OPTS, { req: 1 })].concat(
+          VES_FIS.map(function (x) { return rad(x[0], 'Dificuldade para ' + x[1], VES_FIS_OPTS, { req: 1 }); }),
+          VES_AVD.map(function (x) { return rad(x[0], 'Por causa da saúde, precisa de ajuda ou não consegue ' + x[1] + '?', YN, { req: 1 }); })) },
+        { titulo: 'IVCF-20', instrumento: 'IVCF20', show: { f: 'triagem_instr', eq: 'IVCF20' }, info: 'A idade pontua automaticamente pelo cadastro (75 a 84 anos = 1; 85 ou mais = 3). Escore de 0 a 40.', campos: [
+          rad('iv_saude', 'Comparando com outras pessoas da mesma idade, considera sua saúde:', SAUDE_OPTS, { req: 1 })].concat(
+          IVCF_ITENS.map(function (x) { return rad(x[0], x[1], YN, { req: 1 }); })) },
         { titulo: 'Estado geral (complementar — não substitui a CGA)', campos: [
           sel('ecog', 'ECOG', [{ v: '0', l: '0 — Totalmente ativo', p: 0 }, { v: '1', l: '1 — Restrito a atividades extenuantes', p: 1 }, { v: '2', l: '2 — Deambula, autocuidado; acamado < 50% do dia', p: 2 }, { v: '3', l: '3 — Autocuidado limitado; acamado > 50% do dia', p: 3 }, { v: '4', l: '4 — Completamente incapaz; restrito ao leito', p: 4 }]),
           sel('kps', 'Karnofsky (%)', [100, 90, 80, 70, 60, 50, 40, 30, 20, 10].map(function (n) { return { v: String(n), l: n + '%', p: n }; }))] }
@@ -736,7 +779,8 @@ var Engine = (function () {
         { titulo: 'Escala de comorbidades', campos: [
           rad('comorb_escala', 'Escala', [{ v: 'CIRSG', l: 'CIRS-G' }, { v: 'CHARLSON', l: 'Charlson' }, { v: 'nenhuma', l: 'Não aplicar' }], { def: 'CIRSG' })] },
         { titulo: 'CIRS-G — gravidade por sistema (0 a 4)', instrumento: 'CIRSG', show: { f: 'comorb_escala', eq: 'CIRSG' }, campos: CIRSG_SIS.map(function (c) { return sel(c[0], c[1], CIRS_OPTS); }) },
-        { titulo: 'Charlson', instrumento: 'CHARLSON', show: { f: 'comorb_escala', eq: 'CHARLSON' }, bloqueado: 'Pesos e categorias do Índice de Charlson não constam no documento original. Bloqueado até aprovação clínica da versão.', campos: [] }
+        { titulo: 'Índice de comorbidade de Charlson', instrumento: 'CHARLSON', show: { f: 'comorb_escala', eq: 'CHARLSON' }, info: 'Condições mais graves substituem as leves (diabetes com lesão, hepatopatia grave, tumor metastático). O escore principal é sem idade; o ajustado pela idade aparece no detalhe.',
+          campos: CHARLSON_ITENS.map(function (c) { return rad(c[0], c[1] + ' (' + c[2] + ')', YN, { req: 1 }); }) }
       ] },
     { id: 7, key: 'm7', titulo: 'Polifarmácia e segurança medicamentosa', curto: 'Polifarmácia', icon: 'pill', dominio: 'polifarmacia', especialidade: 'Farmácia',
       secoes: [
@@ -752,8 +796,10 @@ var Engine = (function () {
         { titulo: 'Mini-Cog (0 a 5)', instrumento: 'MINICOG', show: { f: 'cog_instr', eq: 'MINICOG' }, campos: [
           rad('mc_palavras', 'Evocação das 3 palavras', [0, 1, 2, 3].map(function (n) { return { v: String(n), l: n + (n === 1 ? ' palavra' : ' palavras'), p: n }; }), { req: 1 }),
           rad('mc_relogio', 'Desenho do relógio', [{ v: '2', l: 'Normal (2 pontos)', p: 2 }, { v: '0', l: 'Anormal (0 ponto)', p: 0 }], { req: 1 })] },
-        { titulo: 'MoCA', instrumento: 'MOCA', show: { f: 'cog_instr', eq: 'MOCA' }, bloqueado: 'MoCA exige licença de uso e pontos de corte por escolaridade não definidos no documento. Bloqueado até aprovação clínica.', campos: [] },
-        { titulo: 'MEEM', instrumento: 'MEEM', show: { f: 'cog_instr', eq: 'MEEM' }, bloqueado: 'Itens e cortes por escolaridade do MEEM não constam no documento original. Bloqueado até aprovação clínica.', campos: [] },
+        { titulo: 'MoCA — escore total', instrumento: 'MOCA', show: { f: 'cog_instr', eq: 'MOCA' }, info: 'Aplique o MoCA na folha oficial (exige licença/treinamento do aplicador) e registre só o total. O aplicativo soma 1 ponto se a escolaridade (módulo 1) for de até 12 anos.',
+          campos: [num('moca_total', 'MoCA — total obtido (sem o ajuste de escolaridade)', '0–30', 0, 30, 1, { req: 1 })] },
+        { titulo: 'MEEM — escore total', instrumento: 'MEEM', show: { f: 'cog_instr', eq: 'MEEM' }, info: 'Aplique a versão brasileira adotada no serviço e registre o total. O ponto de corte por escolaridade (Brucki et al., 2003) usa a escolaridade do módulo 1.',
+          campos: [num('meem_total', 'MEEM — escore total', '0–30', 0, 30, 1, { req: 1 })] },
         { titulo: 'Perguntas complementares', campos: [
           rad('queixa_memoria', 'Queixa de memória', YN), rad('delirium_prev', 'Delirium prévio', YN),
           rad('internado', 'Paciente internado?', YN),
@@ -819,7 +865,9 @@ var Engine = (function () {
       ] },
     { id: 14, key: 'm14', titulo: 'Prognóstico e expectativa de vida', curto: 'Prognóstico', icon: 'hourglass', dominio: 'prognostico', especialidade: 'Geriatria',
       secoes: [
-        { titulo: 'ePrognosis (Lee / Schonberg)', instrumento: 'EPROGNOSIS', bloqueado: 'As fórmulas de Lee e Schonberg não constam no documento. O aplicativo não calcula probabilidades sem metodologia aprovada. Use o campo de estimativa clínica.', campos: [] },
+        { titulo: 'ePrognosis — Índice de Lee (mortalidade em 4 anos)', instrumento: 'EPROGNOSIS', info: 'Usa dados já registrados: idade e sexo (cadastro), IMC (módulo 1), diabetes, DPOC e insuficiência cardíaca (módulo 6), banho (Katz), finanças (Lawton) e caminhar 1 quarteirão (módulo 5). Câncer conta 2 pontos. Responda só os 2 itens abaixo.', campos: [
+          rad('lee_tabaco', 'Fumante atual', YN, { req: 1 }),
+          rad('lee_empurrar', 'Dificuldade para empurrar ou puxar objetos grandes (ex.: uma poltrona)', YN, { req: 1 })] },
         { titulo: 'Estimativa clínica', campos: [
           sel('expectativa', 'Expectativa de vida estimada', opts(['< 1 ano', '1 a 5 anos', '5 a 10 anos', '> 10 anos', 'Incerta'])),
           area('estimativa_clinica', 'Fundamentação da estimativa clínica'), area('beneficio', 'Benefício esperado do tratamento')] }
@@ -842,18 +890,18 @@ var Engine = (function () {
 
   /* ------------------------------ DOMÍNIOS ------------------------------ */
   var DOMINIOS = [
-    { key: 'triagem', nome: 'Triagem', inst: ['G8'], acao: 'Realizar avaliação geriátrica completa (módulos 3 a 13).', resp: 'Geriatria' },
+    { key: 'triagem', nome: 'Triagem', inst: ['G8', 'VES13', 'IVCF20'], acao: 'Realizar avaliação geriátrica completa (módulos 3 a 13).', resp: 'Geriatria' },
     { key: 'funcao', nome: 'Funcionalidade', inst: ['KATZ', 'LAWTON'], acao: 'Fisioterapia, terapia ocupacional, avaliação domiciliar, reavaliação da capacidade de autocuidado.', resp: 'Fisioterapia' },
     { key: 'mobilidade', nome: 'Quedas e mobilidade', inst: ['QUEDAS', 'TUG', 'MARCHA', 'SPPB', 'PREENSAO', 'FADIGA'], acao: 'Avaliação de risco, revisão de medicamentos, exercícios, adaptações domiciliares.', resp: 'Fisioterapia' },
-    { key: 'comorbidades', nome: 'Comorbidades', inst: ['COMORB', 'CIRSG'], acao: 'Otimização clínica, avaliação cardiológica/renal conforme tratamento.', resp: 'Geriatria' },
+    { key: 'comorbidades', nome: 'Comorbidades', inst: ['COMORB', 'CIRSG', 'CHARLSON'], acao: 'Otimização clínica, avaliação cardiológica/renal conforme tratamento.', resp: 'Geriatria' },
     { key: 'polifarmacia', nome: 'Polifarmácia', inst: ['POLIFARM'], acao: 'Revisão e desprescrição, checagem de interações.', resp: 'Farmácia' },
-    { key: 'cognicao', nome: 'Cognição', inst: ['MINICOG', 'COGCOMP'], acao: 'Avaliação detalhada, ajuste de orientações, envolvimento do cuidador.', resp: 'Geriatria' },
+    { key: 'cognicao', nome: 'Cognição', inst: ['MINICOG', 'MOCA', 'MEEM', 'COGCOMP'], acao: 'Avaliação detalhada, ajuste de orientações, envolvimento do cuidador.', resp: 'Geriatria' },
     { key: 'humor', nome: 'Humor', inst: ['GDS15', 'IDEACAO'], acao: 'Psicoterapia, tratamento farmacológico se indicado.', resp: 'Psicologia' },
     { key: 'nutricao', nome: 'Nutrição e sarcopenia', inst: ['IMC', 'PERDA6', 'MANSF', 'SARCF', 'SINTNUT'], acao: 'Suporte nutricional, suplementação, exercício resistido.', resp: 'Nutrição' },
     { key: 'social', nome: 'Suporte social', inst: ['SOCIAL'], acao: 'Rede de apoio, transporte, benefícios, apoio ao cuidador.', resp: 'Serviço social' },
     { key: 'sindromes', nome: 'Síndromes e sintomas', inst: ['DOR', 'SINDROMES', 'ESAS'], acao: 'Manejo específico, controle de dor.', resp: 'Enfermagem' },
     { key: 'toxicidade', nome: 'Risco de toxicidade', inst: ['CARG'], acao: 'Discutir esquema adaptado, reforçar monitoramento e contato precoce com a equipe.', resp: 'Oncologia' },
-    { key: 'prognostico', nome: 'Prognóstico e valores', inst: ['PROGVAL'], acao: 'Discussão de metas e cuidados paliativos.', resp: 'Equipe multiprofissional' }
+    { key: 'prognostico', nome: 'Prognóstico e valores', inst: ['EPROGNOSIS', 'PROGVAL'], acao: 'Discussão de metas e cuidados paliativos.', resp: 'Equipe multiprofissional' }
   ];
 
   /* ------------------------------ CÁLCULOS ------------------------------ */
@@ -948,6 +996,32 @@ var Engine = (function () {
     return { escore: falt.length ? null : soma, parcial: soma, completo: !falt.length, faltantes: falt, itens: itens };
   }
 
+  /** Índice de Lee (Lee SJ et al., JAMA 2006) — mortalidade em 4 anos, reaproveitando dados já registrados. */
+  function lee(dados, pac, der) {
+    var m3 = M(dados, 'm3'), m4 = M(dados, 'm4'), m5 = M(dados, 'm5'), m6 = M(dados, 'm6'), m14 = M(dados, 'm14'), id = der.idade;
+    function yn2(v, p) { return has(v) ? (v === 'sim' ? p : 0) : null; }
+    var itens = [
+      ['Idade', id === null ? null : id >= 85 ? 7 : id >= 80 ? 5 : id >= 75 ? 4 : id >= 70 ? 3 : id >= 65 ? 2 : id >= 60 ? 1 : 0],
+      ['Sexo masculino', pac && (pac.sexo === 'M' || pac.sexo === 'F') ? (pac.sexo === 'M' ? 2 : 0) : null],
+      ['Diabetes (módulo 6)', yn2(m6.cm_dm, 1)], ['Câncer', 2], ['Doença pulmonar (DPOC, módulo 6)', yn2(m6.cm_dpoc, 2)],
+      ['Insuficiência cardíaca (módulo 6)', yn2(m6.cm_ic, 2)], ['IMC < 25', der.imc === null ? null : (der.imc < 25 ? 1 : 0)],
+      ['Fumante atual', yn2(m14.lee_tabaco, 2)], ['Dificuldade para tomar banho (Katz)', has(m3.katz_banho) ? (m3.katz_banho === 'dep' ? 2 : 0) : null],
+      ['Dificuldade para lidar com dinheiro (Lawton)', n(m4.law_fin) === null ? null : (n(m4.law_fin) < 3 ? 1 : 0)],
+      ['Dificuldade para caminhar quarteirões (módulo 5)', yn2(m5.dif_quarteirao, 2)], ['Dificuldade para empurrar/puxar objetos grandes', yn2(m14.lee_empurrar, 1)]];
+    var t = 0, falt = [], det = [];
+    itens.forEach(function (x) { if (x[1] === null) falt.push(x[0]); else { t += x[1]; if (x[1]) det.push(x[0] + ' (+' + x[1] + ')'); } });
+    var risco = t >= 14 ? '≈ 64%' : t >= 10 ? '≈ 42%' : t >= 6 ? '≈ 15%' : '≈ 4%';
+    return { escore: falt.length ? null : t, parcial: t, completo: !falt.length, faltantes: falt, detalhe: det, vars: { mortalidade4a: falt.length ? null : risco },
+      texto: 'Índice de Lee ' + t + (falt.length ? ' (parcial)' : ' — mortalidade estimada em 4 anos ' + risco) };
+  }
+
+  /** true quando o instrumento tem itens implementados no aplicativo (pode ser liberado pelo fluxo de protocolos). */
+  function temItens(k) {
+    var ok = false;
+    MODULOS.forEach(function (m) { m.secoes.forEach(function (s) { if (s.instrumento === k && !s.bloqueado && s.campos.length) ok = true; }); });
+    return ok;
+  }
+
   /** Calcula todos os instrumentos. Retorna { der, inst: {KEY:{escore, completo, faltantes, vars, detalhe}} } */
   function calcular(dados, pac, ref) {
     dados = dados || {};
@@ -1026,6 +1100,53 @@ var Engine = (function () {
       ESAS_ITENS.forEach(function (e) { var x = n(m12[e[0]]); if (x === null) fe.push(e[0]); else es += x; });
       I.ESAS = { escore: fe.length ? null : es, parcial: es, completo: !fe.length, faltantes: fe };
     }
+
+    // VES-13
+    var f0 = function (x) { return x[0]; };
+    var ptsIdadeTriagem = der.idade === null ? null : der.idade >= 85 ? 3 : der.idade >= 75 ? 1 : 0;
+    var vesIds = ['ves_saude'].concat(VES_FIS.map(f0), VES_AVD.map(f0));
+    if (m2.triagem_instr === 'VES13' && vesIds.some(function (k) { return has(m2[k]); })) {
+      var vFalt = vesIds.filter(function (k) { return !has(m2[k]); });
+      if (ptsIdadeTriagem === null) vFalt.push('idade');
+      var vS = m2.ves_saude === 'ruim' ? 1 : 0, vF = Math.min(2, VES_FIS.filter(function (x) { return m2[x[0]] === '1'; }).length);
+      var vA = VES_AVD.some(function (x) { return m2[x[0]] === 'sim'; }) ? 4 : 0, vT = (ptsIdadeTriagem || 0) + vS + vF + vA;
+      I.VES13 = { escore: vFalt.length ? null : vT, parcial: vT, completo: !vFalt.length, faltantes: vFalt, vars: { idade: ptsIdadeTriagem, saude: vS, fisico: vF, funcional: vA },
+        texto: 'VES-13 ' + vT + '/10 (idade ' + (ptsIdadeTriagem || 0) + ', saúde ' + vS + ', limitação física ' + vF + ', incapacidade ' + vA + ')' };
+    }
+    // IVCF-20
+    var ivIds = ['iv_saude'].concat(IVCF_ITENS.map(f0));
+    if (m2.triagem_instr === 'IVCF20' && ivIds.some(function (k) { return has(m2[k]); })) {
+      var iFalt = ivIds.filter(function (k) { return !has(m2[k]); });
+      if (ptsIdadeTriagem === null) iFalt.push('idade');
+      var aivd = 0, iT = (ptsIdadeTriagem || 0) + (m2.iv_saude === 'ruim' ? 1 : 0), iDet = [];
+      IVCF_ITENS.forEach(function (x) { if (m2[x[0]] !== 'sim') return; if (x[3] === 'aivd') aivd = 4; else iT += x[2]; iDet.push(x[1]); });
+      iT += aivd;
+      I.IVCF20 = { escore: iFalt.length ? null : iT, parcial: iT, completo: !iFalt.length, faltantes: iFalt, vars: { idade: ptsIdadeTriagem, aivd: aivd }, detalhe: iDet, texto: 'IVCF-20 ' + iT + '/40' };
+    }
+    // Charlson
+    if (m6.comorb_escala === 'CHARLSON' && CHARLSON_ITENS.some(function (c) { return has(m6[c[0]]); })) {
+      var chFalt = CHARLSON_ITENS.filter(function (c) { return !has(m6[c[0]]); }).map(f0), chT = 0, chDet = [];
+      var subst = { ch_dm: 'ch_dm_lesao', ch_hep_leve: 'ch_hep_grave', ch_tumor: 'ch_metast' };
+      CHARLSON_ITENS.forEach(function (c) { if (m6[c[0]] !== 'sim') return; if (subst[c[0]] && m6[subst[c[0]]] === 'sim') return; chT += c[2]; chDet.push(c[1]); });
+      var chIdade = der.idade === null ? null : der.idade >= 80 ? 4 : der.idade >= 70 ? 3 : der.idade >= 60 ? 2 : der.idade >= 50 ? 1 : 0;
+      I.CHARLSON = { escore: chFalt.length ? null : chT, parcial: chT, completo: !chFalt.length, faltantes: chFalt, detalhe: chDet,
+        vars: { pontosIdade: chIdade, ajustadoIdade: chIdade === null ? null : chT + chIdade },
+        texto: 'Charlson ' + chT + (chIdade === null ? '' : ' (ajustado pela idade: ' + (chT + chIdade) + ')') };
+    }
+    // MoCA e MEEM (registro do escore total; corte por escolaridade)
+    var esc = n(M(dados, 'm1').escolaridade);
+    if (m8.cog_instr === 'MOCA' && has(m8.moca_total)) {
+      var mo = n(m8.moca_total), moAj = mo === null ? null : Math.min(30, mo + (esc !== null && esc <= 12 ? 1 : 0));
+      I.MOCA = { escore: esc === null ? null : moAj, parcial: mo, completo: mo !== null && esc !== null, faltantes: esc === null ? ['escolaridade (módulo 1)'] : [], vars: { bruto: mo, ajuste: esc !== null && esc <= 12 ? 1 : 0 },
+        texto: 'MoCA ' + (esc === null ? mo + ' (informe a escolaridade para o ajuste)' : moAj + '/30' + (esc <= 12 ? ' (inclui +1 por escolaridade ≤ 12 anos)' : '')) };
+    }
+    if (m8.cog_instr === 'MEEM' && has(m8.meem_total)) {
+      var me = n(m8.meem_total), corte = esc === null ? null : esc < 1 ? 20 : esc <= 4 ? 25 : esc <= 8 ? 26.5 : esc <= 11 ? 28 : 29;
+      I.MEEM = { escore: me, completo: me !== null && corte !== null, faltantes: corte === null ? ['escolaridade (módulo 1)'] : [], vars: { corte: corte, abaixoCorte: corte === null || me === null ? null : (me < corte ? 1 : 0), escolaridade: esc },
+        texto: 'MEEM ' + me + '/30' + (corte === null ? ' (informe a escolaridade)' : ' — ponto de corte para ' + esc + ' ano(s) de estudo: ' + String(corte).replace('.', ',') + (me < corte ? ' (abaixo do esperado)' : ' (dentro do esperado)')) };
+    }
+    // Índice de Lee (ePrognosis)
+    if (has(m14.lee_tabaco) || has(m14.lee_empurrar)) I.EPROGNOSIS = lee(dados, pac, der);
 
     var cA = carg(dados, pac, der, {});
     var cB = carg(dados, pac, der, { dose: m13.dose_b, drogas: m13.drogas_b });
@@ -1242,7 +1363,7 @@ var Engine = (function () {
   return {
     MODULOS: MODULOS, DOMINIOS: DOMINIOS, OPS: OPS, SUGESTAO_GIGU: SUGESTAO_GIGU, LAWTON_ITENS: LAWTON_ITENS, KATZ_ITENS: KATZ_ITENS,
     GDS_ITENS: GDS_ITENS, CIRSG_SIS: CIRSG_SIS, ESAS_ITENS: ESAS_ITENS, RESPONDENTE: RESPONDENTE,
-    modulo: modulo, campoDef: campoDef, idadeEm: idadeEm, derivados: derivados, sugestao: sugestao, calcular: calcular, carg: carg,
+    temItens: temItens, lee: lee, modulo: modulo, campoDef: campoDef, idadeEm: idadeEm, derivados: derivados, sugestao: sugestao, calcular: calcular, carg: carg,
     evalCond: evalCond, descreverCond: descreverCond, classificar: classificar, avaliar: avaliar, faltantes: faltantes, respondidos: respondidos,
     secaoVisivel: secaoVisivel, validarProtocolo: validarProtocolo, camposConhecidos: camposConhecidos, has: has, num: n
   };
@@ -1584,6 +1705,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
   function bar(on) { inflight += on ? 1 : -1; var b = document.getElementById('syncbar'); if (b) b.classList.toggle('on', inflight > 0); }
   OG.api = function (action, payload, opt) {
     opt = opt || {};
+    if (S.offline) return Promise.reject({ code: 'OFFLINE', message: 'Sem conexão: no modo offline o aplicativo é somente para consulta. Reconecte para salvar ou atualizar.' });
     var req = { action: action, payload: payload || {}, token: S.token, opId: opt.opId || null };
     if (opt.loader) Mini.show(opt.loader);
     if (!opt.silent) bar(true);
@@ -1610,7 +1732,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
   };
 
   /* ---------------- estado ---------------- */
-  var ENT = ['pacientes', 'avaliacoes', 'alertas', 'intervencoes', 'reavaliacoes', 'compartilhamentos', 'documentos', 'protocolos', 'notificacoes', 'usuarios'];
+  var ENT = ['pacientes', 'avaliacoes', 'alertas', 'intervencoes', 'reavaliacoes', 'ciclos', 'compartilhamentos', 'documentos', 'protocolos', 'notificacoes', 'usuarios'];
   OG.setData = function (d) {
     ENT.forEach(function (k) { S.data[k] = d[k] || []; });
     S.idx = {}; ENT.forEach(reindex);
@@ -1820,6 +1942,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     { k: 'alertas', l: 'Alertas Clínicos', i: 'alert', perm: 'clinico.ver', badge: function () { return OG.alertasAbertos().filter(function (a) { return a.status === 'novo'; }).length; } },
     { k: 'plano', l: 'Plano de Cuidado', i: 'heartpulse', perm: 'clinico.ver' },
     { k: 'agenda', l: 'Reavaliações', i: 'calendar', perm: 'clinico.ver' },
+    { k: 'calc', l: 'Calculadoras', i: 'activity', perm: 'clinico.ver' },
     { sep: 'Gestão' },
     { k: 'protocolos', l: 'Protocolos e Regras', i: 'sliders', anyPerm: ['protocolo.editar', 'protocolo.aprovar', 'clinico.ver'] },
     { k: 'relatorios', l: 'Relatórios', i: 'file', perm: 'clinico.ver' },
@@ -1849,7 +1972,8 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       '<button class="ubtn" id="ubtn">' + OG.avatar(u) + '<span class="n"><b>' + esc(u.nome.split(' ').slice(0, 2).join(' ')) + '</b><span>' + esc(u.especialidade || u.perfilNome) + '</span></span>' + ic('chevd', 'sm hide-m') + '</button>';
     $('#bell').onclick = OG.painelNotif;
     $('#ubtn').onclick = function () {
-      OG.menu($('#ubtn'), [{ label: 'Minha conta e notificações', icon: 'user', fn: function () { OG.go('config'); } }, { label: 'Alterar senha', icon: 'key', fn: OG.trocarSenha }, '-',
+      OG.menu($('#ubtn'), [{ label: 'Minha conta e notificações', icon: 'user', fn: function () { OG.go('config'); } }, { label: 'Alterar senha', icon: 'key', fn: OG.trocarSenha },
+        { label: 'Apagar dados offline deste aparelho', icon: 'archive', fn: function () { OG.confirm('Os dados salvos neste aparelho para uso sem internet serão apagados. Eles voltam a ser salvos no próximo login.', { title: 'Apagar dados offline', ok: 'Apagar' }).then(function (v) { if (v === false) return; OG.Off.apagar().then(function () { OG.toast('Dados offline apagados deste aparelho.', 'ok'); }); }); } }, '-',
         { label: 'Sair', icon: 'logout', danger: true, fn: OG.logout }]);
     };
     $('#gqM').onclick = OG.buscaMobile;
@@ -1987,6 +2111,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       e.onclick = function () {
         var n = OG.get('notificacoes', e.dataset.n); d.close(); marcarLidas([n.id]);
         if (n.tipo === 'compartilhamento' && OG.get('pacientes', n.ref)) OG.go('paciente', { id: n.ref });
+        else if (n.tipo === 'toxicidade' && OG.get('pacientes', n.ref)) OG.go('paciente', { id: n.ref, tab: 'trat' });
         else if ((n.tipo === 'critico' || n.tipo === 'alerta') && OG.get('alertas', n.ref)) OG.abrirAlerta(n.ref);
         else if (n.tipo === 'protocolo') OG.go('protocolos', { tab: 'fluxo' });
         else if (n.tipo === 'intervencao') OG.go('plano');
@@ -2022,11 +2147,12 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       var vis = {}; d.pacienteIds.forEach(function (i) { vis[i] = 1; });
       var removidos = S.data.pacientes.filter(function (p) { return !vis[p.id]; });
       if (removidos.length) { S.data.pacientes = S.data.pacientes.filter(function (p) { return vis[p.id]; }); reindex('pacientes'); }
-      ['pacientes', 'avaliacoes', 'alertas', 'intervencoes', 'reavaliacoes', 'documentos', 'protocolos', 'notificacoes'].forEach(function (k) { if (d[k] && d[k].length) OG.merge(k, d[k]); });
+      ['pacientes', 'avaliacoes', 'alertas', 'intervencoes', 'reavaliacoes', 'ciclos', 'documentos', 'protocolos', 'notificacoes'].forEach(function (k) { if (d[k] && d[k].length) OG.merge(k, d[k]); });
       S.data.compartilhamentos = d.compartilhamentos || S.data.compartilhamentos; reindex('compartilhamentos');
       S.pend = d.pendencias;
       if (removidos.length) OG.changed();
       OG.refreshChrome(); OG.avisarCompartilhados();
+      if (OG.Off) OG.Off.agendar();
     }).catch(function () { });
   };
   function startSync() {
@@ -2065,7 +2191,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
         S.token = r.token; store('og_t', r.token);
         L.classList.add('hide'); if (lgParts) { lgParts.stop(); lgParts = null; }
         Splash.reshow('Preparando seu ambiente...'); Splash.step(1, 35, 'Carregando protocolos e pacientes...');
-        carregar();
+        OG.Off.preparar(v.usuario, v.senha).then(carregar, carregar);
       }).catch(function (e) { OG.busy(b, false); $('#lgErr').innerHTML = '<div class="note n-err">' + ic('alert') + '<div>' + esc(e.message) + '</div></div>'; var c = $('.lg-card'); c.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 }); });
     };
     setTimeout(function () { var i = f.querySelector('input'); if (i) i.focus(); }, 300);
@@ -2097,9 +2223,19 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     return OG.api('boot', {}, { silent: true }).then(function (d) {
       clearInterval(prog);
       OG.setData(d);
-      Splash.step(2, 78, 'Configurando módulos...');
-      return new Promise(function (r) { setTimeout(r, 30); });
-    }).then(function () {
+      return montar();
+    }).catch(function (e) {
+      clearInterval(prog);
+      if (e && e.code === 'SESSAO') { store('og_t', null); Splash.hide().then(function () { telaLogin(false); }); S._exp = false; return; }
+      if (e && e.code === 'REDE') return semConexao(e);
+      Splash.erro((e && e.message) || 'Falha ao carregar.');
+    });
+  }
+
+  /* monta a interface com os dados já em S.data (online ou offline) */
+  function montar() {
+    Splash.step(2, 78, 'Configurando módulos...');
+    return new Promise(function (r) { setTimeout(r, 30); }).then(function () {
       OG.renderChrome();
       // pré-renderiza TODAS as abas para navegação instantânea
       var nomes = Object.keys(OG.V).filter(function (k) { return OG.V[k].pre !== false; });
@@ -2112,15 +2248,119 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       return Splash.hide();
     }).then(function () {
       $('#app').classList.add('on');
+      if (S.offline) { barraOffline(); return; }
       startSync();
       OG.avisarCompartilhados();
+      OG.Off.agendar();
       if (S.user.trocarSenha) OG.trocarSenha(true);
-    }).catch(function (e) {
-      clearInterval(prog);
-      if (e && e.code === 'SESSAO') { store('og_t', null); Splash.hide().then(function () { telaLogin(false); }); S._exp = false; return; }
-      Splash.erro((e && e.message) || 'Falha ao carregar.');
     });
   }
+
+  /* ---------------- modo offline (somente consulta, dados criptografados no aparelho) ---------------- */
+  OG.Off = (function () {
+    var DBN = 'og-offline', key = null, salt = null, user = null, tm = null;
+    var ENTS = ['pacientes', 'avaliacoes', 'alertas', 'intervencoes', 'reavaliacoes', 'ciclos', 'compartilhamentos', 'documentos', 'protocolos', 'notificacoes', 'usuarios'];
+    function ok() { try { return !!(window.crypto && crypto.subtle && window.indexedDB && window.TextEncoder); } catch (e) { return false; } }
+    function idb() { return new Promise(function (res, rej) { try { var r = indexedDB.open(DBN, 1); r.onupgradeneeded = function () { r.result.createObjectStore('kv'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; } catch (e) { rej(e); } }); }
+    function get(k) { return idb().then(function (db) { return new Promise(function (res, rej) { var q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { rej(q.error); }; }); }); }
+    function put(k, v) { return idb().then(function (db) { return new Promise(function (res, rej) { var tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = function () { res(); }; tx.onerror = function () { rej(tx.error); }; }); }); }
+    function b64(buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); }
+    function unb64(s) { var b = atob(s), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; }
+    function derivar(senha, sal) {
+      return crypto.subtle.importKey('raw', new TextEncoder().encode(senha), 'PBKDF2', false, ['deriveKey']).then(function (base) {
+        return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: sal, iterations: 150000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+      });
+    }
+    function preparar(usuario, senha) {
+      if (!ok() || !usuario || !senha) return Promise.resolve();
+      var u = String(usuario).trim().toLowerCase();
+      return get('snap').catch(function () { return null; }).then(function (s) {
+        salt = s && s.usuario === u ? unb64(s.salt) : crypto.getRandomValues(new Uint8Array(16)); user = u;
+        return derivar(senha, salt);
+      }).then(function (k) { key = k; return crypto.subtle.exportKey('raw', k); }).then(function (raw) {
+        try { sessionStorage.setItem('og_k', JSON.stringify({ k: b64(raw), s: b64(salt), u: user })); } catch (e) { }
+      }).catch(function (e) { console.warn('offline: chave', e); });
+    }
+    function restaurar() {
+      if (key) return Promise.resolve(true);
+      if (!ok()) return Promise.resolve(false);
+      var j = null; try { j = JSON.parse(sessionStorage.getItem('og_k') || 'null'); } catch (e) { }
+      if (!j) return Promise.resolve(false);
+      return crypto.subtle.importKey('raw', unb64(j.k), { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']).then(function (k) { key = k; salt = unb64(j.s); user = j.u; return true; }).catch(function () { return false; });
+    }
+    function salvar() {
+      if (S.offline || !ok() || !S.user) return Promise.resolve();
+      return restaurar().then(function (tem) {
+        if (!tem) return;
+        var d = {}; ENTS.forEach(function (k) { d[k] = S.data[k] || []; });
+        var snap = { data: d, config: S.config, perfis: S.perfis, divergencias: S.divergencias, usuario: S.user, agora: S.agora, pendencias: S.pend };
+        var iv = crypto.getRandomValues(new Uint8Array(12));
+        return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, new TextEncoder().encode(JSON.stringify(snap))).then(function (ct) {
+          return put('snap', { usuario: user, salt: b64(salt), iv: b64(iv), ct: ct, em: new Date().toISOString() });
+        });
+      }).catch(function (e) { console.warn('offline: salvar', e); });
+    }
+    function agendar() { clearTimeout(tm); tm = setTimeout(salvar, 4000); }
+    function info() { return ok() ? get('snap').catch(function () { return null; }) : Promise.resolve(null); }
+    function abrir(snap, usuario, senha) {
+      var p = senha === undefined ? restaurar().then(function (tem) { if (!tem || user !== snap.usuario) throw new Error('sem chave'); return key; })
+        : (String(usuario || '').trim().toLowerCase() !== snap.usuario ? Promise.reject(new Error('usuario')) : derivar(senha, unb64(snap.salt)));
+      return p.then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(snap.iv) }, k, snap.ct); }).then(function (buf) { return JSON.parse(new TextDecoder().decode(buf)); });
+    }
+    function apagar() {
+      key = null; try { sessionStorage.removeItem('og_k'); } catch (e) { }
+      return idb().then(function (db) { return new Promise(function (res) { var tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete('snap'); tx.oncomplete = res; tx.onerror = res; }); }).catch(function () { });
+    }
+    return { ok: ok, preparar: preparar, salvar: salvar, agendar: agendar, info: info, abrir: abrir, apagar: apagar };
+  })();
+
+  function entrarOffline(snap, d) {
+    S.offline = true; S.offlineEm = snap.em;
+    var x = {}; Object.keys(d.data || {}).forEach(function (k) { x[k] = d.data[k]; });
+    ['config', 'perfis', 'divergencias', 'usuario', 'agora', 'pendencias'].forEach(function (k) { x[k] = d[k]; });
+    OG.setData(x);
+    $('#login').classList.add('hide'); if (lgParts) { lgParts.stop(); lgParts = null; }
+    Splash.reshow('Abrindo dados salvos neste aparelho...');
+    return montar();
+  }
+  function semConexao(e) {
+    var msg = (e && e.message) || 'Não foi possível conectar ao servidor.';
+    return OG.Off.info().then(function (snap) {
+      if (!snap) { Splash.erro(msg + ' Sem dados salvos neste aparelho para o modo offline.'); return; }
+      return OG.Off.abrir(snap).then(function (d) { return entrarOffline(snap, d); }).catch(function () { return Splash.hide().then(function () { telaOffline(snap); }); });
+    });
+  }
+  function telaOffline(snap) {
+    var L = $('#login'); L.classList.remove('hide');
+    if (!lgParts) lgParts = Particles($('#lgCanvas'), { n: 40, ribbons: 3, target: function () { return { x: window.innerWidth / 2, y: window.innerHeight * .22 }; } });
+    $('#lgBox').innerHTML = '<div class="lg-card"><div class="lg-brand"><div class="logo" style="color:var(--p)">' + OG.tree({ anim: true }) + '</div><h1>Sem conexão</h1><p>Modo offline — somente consulta</p></div>' +
+      '<div class="note n-warn mb16">' + ic('info') + '<div>Não foi possível falar com o servidor. Você pode abrir os dados salvos neste aparelho em <b>' + OG.dth(snap.em) + '</b>. Nada pode ser alterado até a conexão voltar.</div></div>' +
+      '<form id="lgF" class="col"><div class="fld"><label>Usuário</label><input class="inp" name="usuario" autocomplete="username" autocapitalize="none" required></div>' +
+      '<div class="fld"><label>Senha</label><input class="inp" name="senha" type="password" autocomplete="current-password" required></div>' +
+      '<div id="lgErr"></div><button class="btn pri lg block mt8" id="lgB">Abrir modo offline</button><button type="button" class="btn block mt8" id="lgR">' + ic('refresh') + 'Tentar conectar de novo</button></form>' +
+      '<div class="lg-foot">' + ic('lock', 'sm') + ' Os dados offline ficam criptografados com a sua senha neste aparelho.</div></div>';
+    $('#lgR').onclick = function () { location.reload(); };
+    var f = $('#lgF');
+    f.onsubmit = function (ev) {
+      ev.preventDefault(); var b = $('#lgB'); OG.busy(b, true); $('#lgErr').innerHTML = '';
+      OG.Off.abrir(snap, f.usuario.value, f.senha.value).then(function (d) { return entrarOffline(snap, d); }).catch(function () {
+        OG.busy(b, false); $('#lgErr').innerHTML = '<div class="note n-err">' + ic('alert') + '<div>Usuário ou senha não conferem com os dados salvos neste aparelho.</div></div>';
+      });
+    };
+  }
+  function barraOffline() {
+    var b = document.getElementById('offBar');
+    if (!b) { b = document.createElement('div'); b.id = 'offBar'; b.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));z-index:60;background:#7A4B00;color:#fff;padding:9px 14px;border-radius:12px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;max-width:94vw'; document.body.appendChild(b); }
+    b.innerHTML = '<span>' + ic('info', 'sm') + ' Modo offline · dados de ' + OG.dth(S.offlineEm) + ' · somente consulta</span>' + (navigator.onLine ? '<button class="btn sm" id="offR">Reconectar</button>' : '');
+    var r = document.getElementById('offR'); if (r) r.onclick = function () { location.reload(); };
+  }
+  window.addEventListener('online', function () {
+    if (S.offline) { barraOffline(); OG.toast('A conexão voltou. Toque em "Reconectar" para sincronizar.', 'ok'); return; }
+    if (S.token) { OG.sync(); OG.toast('Conexão restabelecida. Sincronizando...', 'ok'); }
+  });
+  window.addEventListener('offline', function () {
+    if (!S.offline && S.token) OG.toast('Sem internet. O que você preencher fica guardado neste aparelho e é enviado quando a conexão voltar.', 'warn', 'Sem conexão', 7000);
+  });
 
   OG.start = function () {
     Splash.init();
@@ -2131,7 +2371,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       if (st.precisaSetup) { return Splash.hide().then(function () { telaLogin(true); }); }
       if (tk) { S.token = tk; return carregar(); }
       return Splash.hide().then(function () { telaLogin(false); });
-    }).catch(function (e) { Splash.erro(e.message || 'Não foi possível conectar ao servidor.'); });
+    }).catch(function (e) { semConexao(e); });
     window.addEventListener('beforeunload', function (e) { if (OG.temPendente && OG.temPendente()) { e.preventDefault(); e.returnValue = ''; } });
   };
 })(OG);
@@ -2437,7 +2677,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       }
       var ua = OG.ultimaConcluida(p.id), ab = OG.avalAberta(p.id), pr = OG.proxReav(p.id), edit = p.acesso !== 'ver' && OG.can('clinico.editar');
       var avs = OG.pacAvals(p.id);
-      var tabs = [['geral', 'Visão geral'], ['cad', 'Dados cadastrais'], ['ctx', 'Contexto clínico'], ['avs', 'Avaliações'], ['evo', 'Evolução'], ['meds', 'Medicamentos'], ['al', 'Alertas'], ['plano', 'Plano de cuidado'], ['reav', 'Reavaliações'], ['docs', 'Documentos'], ['hist', 'Histórico de alterações']];
+      var tabs = [['geral', 'Visão geral'], ['cad', 'Dados cadastrais'], ['ctx', 'Contexto clínico'], ['trat', 'Tratamento (ciclos)'], ['avs', 'Avaliações'], ['evo', 'Evolução'], ['meds', 'Medicamentos'], ['al', 'Alertas'], ['plano', 'Plano de cuidado'], ['reav', 'Reavaliações'], ['docs', 'Documentos'], ['hist', 'Histórico de alterações']];
       if (OG.isM && OG.isM()) el.innerHTML = OG.mPacienteHead(p, { ua: ua, ab: ab, pr: pr, edit: edit, tabs: tabs, tab: tab });
       else el.innerHTML = (p.compartilhado ? '<div class="shared-banner mb16">' + ic('share', 'lg') + '<div style="flex:1;position:relative;z-index:1"><b>Compartilhado com você por ' + esc(OG.nomeUser(p.compartilhado.de)) + '</b> · ' + (p.compartilhado.permissao === 'ver' ? 'somente consulta' : 'pode preencher e editar') + (p.compartilhado.mensagem ? '<div class="small" style="opacity:.92">"' + esc(p.compartilhado.mensagem) + '"</div>' : '') + '</div></div>' : '') +
         '<div class="card"><div class="av-head" style="flex-wrap:wrap"><span class="av lg">' + esc(OG.iniciais(p.nome)) + '</span><div style="flex:1;min-width:220px"><div class="row wrap" style="gap:8px"><h2 style="font-size:20px">' + esc(p.nome) + '</h2>' + OG.situBadge(p.situacao) + (p.arquivado ? OG.badge('Arquivado', 'na', 'archive') : '') + '</div>' +
@@ -2461,12 +2701,14 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
         if (edit) it.push({ label: 'Agendar reavaliação', icon: 'calendar', fn: function () { OG.formReavaliacao({ pacienteId: p.id }); } });
         if (edit) it.push({ label: 'Registrar intervenção', icon: 'heartpulse', fn: function () { OG.formIntervencao({ pacienteId: p.id }); } });
         if (edit) it.push({ label: 'Alterar situação do acompanhamento', icon: 'refresh', fn: function () { situacao(p); } });
+        it.push({ label: 'Gerar prontuário do paciente', icon: 'printer', fn: function () { OG.prontuario(p.id); } });
+        if (edit) it.push({ label: 'Registrar ciclo de tratamento', icon: 'flask', fn: function () { OG.formCiclo({ pacienteId: p.id }); } });
         it.push({ label: 'Gerar relatório', icon: 'file', fn: function () { OG.go('relatorios', { pac: p.id }); } });
         if (edit && (p.acesso === 'dono' || OG.can('dados.todos'))) it.push('-', { label: p.arquivado ? 'Reativar cadastro' : 'Arquivar paciente', icon: 'archive', danger: !p.arquivado, fn: function () { arquivar(p); } });
         OG.menu(this, it);
       };
       var body = $('#ppBody', el);
-      ({ geral: tGeral, cad: tCad, ctx: tCtx, avs: tAvs, evo: tEvo, meds: tMeds, al: tAl, plano: tPlano, reav: tReav, docs: tDocs, hist: tHist })[tab](body, p, avs, edit);
+      ({ geral: tGeral, cad: tCad, ctx: tCtx, trat: function (b2, p2, a2, e2) { OG.tTrat(b2, p2, a2, e2); }, avs: tAvs, evo: tEvo, meds: tMeds, al: tAl, plano: tPlano, reav: tReav, docs: tDocs, hist: tHist })[tab](body, p, avs, edit);
     }
   };
   function situacao(p) {
@@ -2893,6 +3135,356 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     }
   };
 })(OG);
+
+/* =====================================================================
+   Calculadoras oncológicas · Tratamento (ciclos + toxicidade CTCAE) · Prontuário do paciente
+   ===================================================================== */
+(function (OG) {
+  'use strict';
+  var S = OG.S, $ = OG.$, $$ = OG.$$, esc = OG.esc, ic = OG.ic, dt = OG.dt;
+  function has(v) { return !(v === '' || v === null || v === undefined || (Array.isArray(v) && !v.length)); }
+  function nm(v) { if (!has(v)) return null; var x = Number(String(v).replace(',', '.')); return isFinite(x) ? x : null; }
+  function fx(x, d) { if (x === null || x === undefined || !isFinite(x)) return '—'; return Number(x).toLocaleString('pt-BR', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+
+  // container da nova tela (as demais telas estão no HTML base)
+  (function () { var c = document.getElementById('content'); if (c && !document.getElementById('v-calc')) { var s = document.createElement('section'); s.className = 'view'; s.id = 'v-calc'; c.appendChild(s); } })();
+
+  /** Valor mais recente de um campo entre as avaliações do paciente. */
+  OG.ultimoValor = function (pid, mod, campo) {
+    var l = S.data.avaliacoes.filter(function (a) { return a.pacienteId === pid && a.status !== 'cancelada' && a.dados && a.dados[mod] && has(a.dados[mod][campo]); })
+      .sort(function (a, b) { return String(b.atualizadoEm || b.iniciadaEm).localeCompare(String(a.atualizadoEm || a.iniciadaEm)); });
+    return l[0] ? { v: l[0].dados[mod][campo], em: l[0].atualizadoEm || l[0].iniciadaEm } : null;
+  };
+
+  /* ============================ CALCULADORAS ============================ */
+  var F = {
+    sc: function (p, h) { return p && h ? { most: Math.sqrt(p * h / 3600), dub: 0.007184 * Math.pow(p, 0.425) * Math.pow(h, 0.725) } : null; },
+    pesoIdeal: function (h, sexo) { return h && sexo ? Math.max(30, (sexo === 'F' ? 45.5 : 50) + 0.91 * (h - 152.4)) : null; },
+    cg: function (idade, peso, cr, sexo) { if (!idade || !peso || !cr || !sexo) return null; var x = (140 - idade) * peso / (72 * cr); return sexo === 'F' ? x * 0.85 : x; },
+    ckd: function (idade, cr, sexo) { if (!idade || !cr || !sexo) return null; var fem = sexo === 'F', k = fem ? 0.7 : 0.9, a = fem ? -0.241 : -0.302; return 142 * Math.pow(Math.min(cr / k, 1), a) * Math.pow(Math.max(cr / k, 1), -1.2) * Math.pow(0.9938, idade) * (fem ? 1.012 : 1); }
+  };
+  OG.calcFormulas = F;
+  var cst = { v: { auc: '5', tfgsrc: 'cg', cap: true, un: 'mgm2', red: '0' } };
+  var KH_SITIO = [['', 'Outros sítios (0)', 0], ['muito', 'Estômago ou pâncreas (2)', 2], ['alto', 'Pulmão, linfoma, ginecológico, bexiga ou testículo (1)', 1]];
+
+  function inp(id, l, u, x) { x = x || {}; return '<div class="fld"><label>' + l + (u ? ' <span class="xs muted">(' + u + ')</span>' : '') + '</label><input class="inp" id="' + id + '" type="number" inputmode="decimal" step="any"' + (x.ph ? ' placeholder="' + x.ph + '"' : '') + '></div>'; }
+  function chk(id, l) { return '<label class="chk" style="display:flex;gap:8px;padding:6px 0"><input type="checkbox" id="' + id + '"><span>' + l + '</span></label>'; }
+  function card(t, i, body, res, ref) { return '<div class="card"><div class="card-h">' + ic(i) + '<h3>' + t + '</h3></div><div class="card-b">' + body + '<div class="calc-r mt12" id="' + res + '"></div>' + (ref ? '<div class="xs muted mt8">' + ref + '</div>' : '') + '</div></div>'; }
+  function big(v, u, sub) { return '<div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap"><b style="font-size:26px;color:var(--p)">' + v + '</b><span class="small muted">' + (u || '') + '</span></div>' + (sub ? '<div class="small mt8">' + sub + '</div>' : ''); }
+
+  OG.V.calc = {
+    title: 'Calculadoras', sub: 'Dose, função renal e escores de risco usados na oncologia', perm: 'clinico.ver', noAutoRender: true,
+    render: function (el, params) {
+      if (params && params.pac) { cst.pac = params.pac; params.pac = null; preencherPac(cst.pac); }
+      var pacs = S.data.pacientes.filter(function (p) { return !p.arquivado; }).sort(function (a, b) { return a.nome.localeCompare(b.nome); });
+      el.innerHTML =
+        '<div class="note n-warn mb16">' + ic('info') + '<div>Ferramentas de apoio ao cálculo. <b>Não substituem a prescrição nem o protocolo institucional</b> — confira doses e arredondamentos antes de prescrever.</div></div>' +
+        '<div class="card mb16"><div class="card-h">' + ic('user') + '<h3>Dados do paciente</h3><span class="xs muted">usados por todas as calculadoras</span></div><div class="card-b">' +
+        '<div class="fld mb12"><label>Preencher com dados de um paciente (opcional)</label><select class="sel" id="c_pac"><option value="">— digitar manualmente —</option>' + pacs.map(function (p) { return '<option value="' + p.id + '"' + (cst.pac === p.id ? ' selected' : '') + '>' + esc(p.nome) + ' — ' + esc(p.prontuario) + '</option>'; }).join('') + '</select><div class="xs muted mt8" id="c_org"></div></div>' +
+        '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px">' + inp('c_idade', 'Idade', 'anos') +
+        '<div class="fld"><label>Sexo</label><select class="sel" id="c_sexo"><option value="">—</option><option value="M">Masculino</option><option value="F">Feminino</option></select></div>' +
+        inp('c_peso', 'Peso', 'kg') + inp('c_alt', 'Altura', 'cm') + inp('c_cr', 'Creatinina', 'mg/dL') + inp('c_alb', 'Albumina', 'g/dL') + '</div></div></div>' +
+        '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px">' +
+        card('Superfície corporal e IMC', 'user', '', 'r_sc', 'Mosteller: √(peso × altura / 3600). DuBois: 0,007184 × peso^0,425 × altura^0,725. IMC em idosos (Lipschitz): < 22 baixo peso; 22–27 eutrofia; > 27 sobrepeso.') +
+        card('Função renal', 'activity', '', 'r_rim', 'Cockcroft-Gault (×0,85 se mulher); peso ideal (Devine); peso ajustado = ideal + 0,4 × (real − ideal), sugerido se peso > 120% do ideal. CKD-EPI 2021 (sem raça).') +
+        card('Carboplatina — fórmula de Calvert', 'flask', '<div class="grid g2" style="gap:12px">' + inp('c_auc', 'AUC alvo', 'mg/mL·min') +
+          '<div class="fld"><label>TFG usada</label><select class="sel" id="c_tfgsrc"><option value="cg">Cockcroft-Gault (peso real)</option><option value="cgaj">Cockcroft-Gault (peso ajustado)</option><option value="ckd">CKD-EPI desindexado (× SC/1,73)</option><option value="man">Informar manualmente</option></select></div></div>' +
+          '<div id="c_manbox">' + inp('c_tfgman', 'TFG informada', 'mL/min') + '</div>' + chk('c_cap', 'Limitar a TFG a 125 mL/min (dose máxima = AUC × 150)'), 'r_carbo', 'Dose (mg) = AUC × (TFG + 25). Calvert et al., J Clin Oncol 1989.') +
+        card('Dose por superfície corporal ou peso', 'pill', '<div class="grid g2" style="gap:12px">' + inp('c_dose', 'Dose prescrita', '') +
+          '<div class="fld"><label>Unidade</label><select class="sel" id="c_un"><option value="mgm2">mg/m²</option><option value="mgkg">mg/kg</option><option value="fixa">mg (dose fixa)</option></select></div></div>' +
+          '<div class="grid g2" style="gap:12px">' + inp('c_red', 'Redução de dose', '%') + '<div></div></div>' + chk('c_teto', 'Limitar a superfície corporal a 2,0 m²'), 'r_dose', 'Dose final = dose × SC (ou peso) × (1 − redução). Arredonde conforme a apresentação e o protocolo.') +
+        card('Cálcio corrigido pela albumina', 'heartpulse', inp('c_ca', 'Cálcio total', 'mg/dL'), 'r_ca', 'Ca corrigido = Ca total + 0,8 × (4 − albumina). Use cálcio iônico quando disponível.') +
+        card('Neutrófilos absolutos (CAN)', 'virus', '<div class="grid" style="grid-template-columns:repeat(3,1fr);gap:10px">' + inp('c_leu', 'Leucócitos', '/mm³') + inp('c_seg', 'Segmentados', '%') + inp('c_bas', 'Bastões', '%') + '</div>', 'r_can', 'CAN = leucócitos × (segmentados + bastões) / 100. Graus CTCAE v5.0 da neutropenia.') +
+        card('Khorana — risco de tromboembolismo', 'alert', '<div class="fld"><label>Sítio do tumor primário</label><select class="sel" id="c_kh_sitio">' + KH_SITIO.map(function (s) { return '<option value="' + s[0] + '">' + s[1] + '</option>'; }).join('') + '</select></div>' +
+          chk('c_kh_plq', 'Plaquetas ≥ 350.000/mm³ antes da quimioterapia') + chk('c_kh_hb', 'Hemoglobina < 10 g/dL ou uso de eritropoetina') + chk('c_kh_leu', 'Leucócitos > 11.000/mm³ antes da quimioterapia') + chk('c_kh_imc', 'IMC ≥ 35 kg/m²'), 'r_kh', 'Khorana A.A. et al., Blood 2008. 0 = baixo; 1–2 = intermediário; ≥ 3 = alto risco.') +
+        card('MASCC — neutropenia febril', 'shield', '<div class="fld"><label>Carga de sintomas da doença</label><select class="sel" id="c_ma_sint"><option value="5">Nenhum ou leves (5)</option><option value="3">Moderados (3)</option><option value="0">Graves (0)</option></select></div>' +
+          chk('c_ma_pas', 'Sem hipotensão (PAS > 90 mmHg) (5)') + chk('c_ma_dpoc', 'Sem DPOC ativa (4)') + chk('c_ma_tumor', 'Tumor sólido, ou hematológico sem infecção fúngica prévia (4)') + chk('c_ma_desid', 'Sem desidratação com necessidade de hidratação venosa (3)') +
+          chk('c_ma_amb', 'Paciente ambulatorial no início da febre (3)') + '<div class="xs muted">Idade < 60 anos (2) usa a idade informada acima.</div>', 'r_ma', 'Klastersky J. et al., J Clin Oncol 2000. ≥ 21 = baixo risco de complicações.') +
+        '</div>';
+      // restaura valores
+      Object.keys(cst.v).forEach(function (k) { var i = $('#c_' + k, el); if (!i) return; if (i.type === 'checkbox') i.checked = !!cst.v[k]; else i.value = cst.v[k]; });
+      $$('input,select', el).forEach(function (i) {
+        if (i.id === 'c_pac') return;
+        var h = function () { cst.v[i.id.substr(2)] = i.type === 'checkbox' ? i.checked : i.value; calcular(el); };
+        i.oninput = h; i.onchange = h;
+      });
+      $('#c_pac', el).onchange = function () { cst.pac = this.value; if (cst.pac) { preencherPac(cst.pac); OG.renderView('calc'); } else { $('#c_org', el).textContent = ''; } };
+      if (cst.org) $('#c_org', el).textContent = cst.org;
+      calcular(el);
+    }
+  };
+
+  function preencherPac(pid) {
+    var p = OG.get('pacientes', pid); if (!p) return;
+    var v = cst.v, org = [];
+    v.idade = String(OG.idade(p.nascimento)); v.sexo = p.sexo || '';
+    function uv(mod, campo, k, fn, rot) { var x = OG.ultimoValor(pid, mod, campo); if (x) { v[k] = String(fn ? fn(x.v) : x.v); org.push(rot + ' de ' + dt(x.em)); } else v[k] = ''; }
+    uv('m1', 'peso', 'peso', null, 'peso');
+    uv('m1', 'altura', 'alt', function (h) { var n = nm(h); return n && n < 3 ? Math.round(n * 100) : n; }, 'altura');
+    uv('m1', 'creatinina', 'cr', null, 'creatinina'); uv('m1', 'albumina', 'alb', null, 'albumina');
+    var hb = OG.ultimoValor(pid, 'm1', 'hemoglobina'); v.kh_hb = !!(hb && nm(hb.v) !== null && nm(hb.v) < 10);
+    cst.org = org.length ? 'Valores das avaliações do paciente: ' + org.join(', ') + '. Confira se ainda são atuais.' : 'Paciente sem peso/altura/exames registrados nas avaliações.';
+  }
+
+  function calcular(el) {
+    var v = cst.v, idade = nm(v.idade), sexo = v.sexo, peso = nm(v.peso), alt = nm(v.alt), cr = nm(v.cr), alb = nm(v.alb);
+    if (alt && alt < 3) alt = alt * 100; // altura informada em metros
+    var sc = F.sc(peso, alt), imc = peso && alt ? peso / Math.pow(alt / 100, 2) : null;
+    function put(id, h) { var e = $('#' + id, el); if (e) e.innerHTML = h; }
+    var falta = function (o) { return '<div class="small muted">Informe ' + o + '.</div>'; };
+    // SC e IMC
+    put('r_sc', sc ? big(fx(sc.most, 2), 'm² (Mosteller)', 'DuBois: <b>' + fx(sc.dub, 2) + ' m²</b> · IMC: <b>' + fx(imc, 1) + ' kg/m²</b> ' + (imc < 22 ? OG.badge('baixo peso', 'risco') : imc > 27 ? OG.badge('sobrepeso', 'info') : OG.badge('eutrofia', 'ok'))) : falta('peso e altura'));
+    // rim
+    var pi = F.pesoIdeal(alt, sexo), paj = pi && peso ? pi + 0.4 * (peso - pi) : null;
+    var cgR = F.cg(idade, peso, cr, sexo), cgI = F.cg(idade, pi && peso ? Math.min(pi, peso) : null, cr, sexo), cgA = F.cg(idade, paj, cr, sexo), ckd = F.ckd(idade, cr, sexo);
+    put('r_rim', cgR || ckd ? big(fx(cgR, 0), 'mL/min (Cockcroft-Gault, peso real)',
+      (pi ? 'Peso ideal ' + fx(pi, 1) + ' kg → <b>' + fx(cgI, 0) + ' mL/min</b>' + (peso > 1.2 * pi ? ' · peso ajustado ' + fx(paj, 1) + ' kg → <b>' + fx(cgA, 0) + ' mL/min</b> ' + OG.badge('obesidade: considere o ajustado', 'risco') : '') + '<br>' : '') +
+      'CKD-EPI 2021: <b>' + fx(ckd, 0) + ' mL/min/1,73 m²</b>' + (sc && ckd ? ' · desindexado: <b>' + fx(ckd * sc.most / 1.73, 0) + ' mL/min</b>' : '') +
+      (cr && cr < 0.7 && idade >= 65 ? '<div class="xs mt8" style="color:var(--al)">Creatinina baixa em idoso pode superestimar a função renal (baixa massa muscular): confira a conduta do serviço.</div>' : '')) : falta('idade, sexo, peso e creatinina'));
+    // carboplatina
+    var mb = $('#c_manbox', el); if (mb) mb.style.display = v.tfgsrc === 'man' ? '' : 'none';
+    var tfg = v.tfgsrc === 'man' ? nm(v.tfgman) : v.tfgsrc === 'cgaj' ? (peso > 1.2 * pi ? cgA : cgR) : v.tfgsrc === 'ckd' ? (ckd && sc ? ckd * sc.most / 1.73 : null) : cgR;
+    var auc = nm(v.auc), tfgU = tfg !== null && v.cap ? Math.min(125, tfg) : tfg;
+    put('r_carbo', auc && tfgU ? big(fx(auc * (tfgU + 25), 0), 'mg de carboplatina', 'AUC ' + fx(auc, 1) + ' × (TFG ' + fx(tfgU, 0) + ' + 25)' + (tfg > 125 && v.cap ? ' · TFG limitada a 125 (calculada: ' + fx(tfg, 0) + ')' : '')) : falta('AUC e os dados para a TFG'));
+    // dose
+    var dose = nm(v.dose), red = nm(v.red) || 0, base = v.un === 'mgm2' ? (sc ? (v.teto ? Math.min(2, sc.most) : sc.most) : null) : v.un === 'mgkg' ? peso : 1;
+    put('r_dose', dose && base ? big(fx(dose * base * (1 - red / 100), 1), 'mg por administração',
+      (v.un === 'mgm2' ? fx(dose, 1) + ' mg/m² × ' + fx(base, 2) + ' m²' : v.un === 'mgkg' ? fx(dose, 1) + ' mg/kg × ' + fx(base, 1) + ' kg' : fx(dose, 1) + ' mg') + (red ? ' · redução de ' + fx(red, 0) + '% (dose cheia: ' + fx(dose * base, 1) + ' mg)' : '')) : falta(v.un === 'mgm2' ? 'a dose e peso/altura' : v.un === 'mgkg' ? 'a dose e o peso' : 'a dose'));
+    // cálcio
+    var ca = nm(v.ca);
+    put('r_ca', ca && alb ? big(fx(ca + 0.8 * (4 - alb), 1), 'mg/dL', (ca + 0.8 * (4 - alb) > 10.5 ? OG.badge('acima do normal (> 10,5)', 'alterado') : ca + 0.8 * (4 - alb) < 8.5 ? OG.badge('abaixo do normal (< 8,5)', 'risco') : OG.badge('normal', 'ok'))) : falta('cálcio total e albumina'));
+    // CAN
+    var leu = nm(v.leu), seg = nm(v.seg) || 0, bas = nm(v.bas) || 0, can = leu !== null && (seg || bas) ? leu * (seg + bas) / 100 : null;
+    put('r_can', can !== null ? big(fx(can, 0), '/mm³', can < 500 ? OG.badge('Grau 4 (< 500)', 'alterado') : can < 1000 ? OG.badge('Grau 3 (500–999)', 'alterado') : can < 1500 ? OG.badge('Grau 2 (1.000–1.499)', 'risco') : can < 2000 ? OG.badge('Grau 1 (< LIN–1.500)', 'info') : OG.badge('sem neutropenia', 'ok')) : falta('leucócitos e o diferencial'));
+    // Khorana
+    var kh = (KH_SITIO.filter(function (s) { return s[0] === (v.kh_sitio || ''); })[0] || KH_SITIO[0])[2] + (v.kh_plq ? 1 : 0) + (v.kh_hb ? 1 : 0) + (v.kh_leu ? 1 : 0) + (v.kh_imc || (imc && imc >= 35) ? 1 : 0);
+    put('r_kh', big(kh, 'ponto(s)', kh >= 3 ? OG.badge('Alto risco', 'alterado') + ' — discutir tromboprofilaxia' : kh >= 1 ? OG.badge('Risco intermediário', 'risco') : OG.badge('Baixo risco', 'ok')));
+    // MASCC
+    var ma = Number(v.ma_sint === undefined ? 5 : v.ma_sint) + (v.ma_pas ? 5 : 0) + (v.ma_dpoc ? 4 : 0) + (v.ma_tumor ? 4 : 0) + (v.ma_desid ? 3 : 0) + (v.ma_amb ? 3 : 0) + (idade !== null && idade < 60 ? 2 : 0);
+    put('r_ma', big(ma, 'de 26', ma >= 21 ? OG.badge('Baixo risco (≥ 21)', 'ok') : OG.badge('Alto risco (< 21)', 'alterado')));
+  }
+
+  /* ===================== TRATAMENTO: CICLOS + TOXICIDADE (CTCAE v5.0) ===================== */
+  // [termo, descrição resumida dos graus 1 a 4] — grau 5 = óbito relacionado ao evento. Conferir sempre na CTCAE v5.0 oficial.
+  var CTCAE = [
+    ['Neutropenia (neutrófilos diminuídos)', ['< LIN–1.500/mm³', '< 1.500–1.000/mm³', '< 1.000–500/mm³', '< 500/mm³']],
+    ['Neutropenia febril', ['—', '—', 'CAN < 1.000/mm³ com febre ≥ 38,3 °C (ou ≥ 38 °C por > 1 h)', 'Risco de vida; intervenção urgente']],
+    ['Anemia', ['Hb < LIN–10 g/dL', 'Hb < 10–8 g/dL', 'Hb < 8 g/dL; transfusão indicada', 'Risco de vida; intervenção urgente']],
+    ['Plaquetopenia', ['< LIN–75.000/mm³', '< 75.000–50.000/mm³', '< 50.000–25.000/mm³', '< 25.000/mm³']],
+    ['Náusea', ['Perda de apetite sem alterar a alimentação', 'Ingestão reduzida sem perda de peso, desidratação ou desnutrição', 'Ingestão inadequada; sonda, NPT ou internação', '—']],
+    ['Vômito', ['Intervenção não indicada', 'Hidratação EV ambulatorial; intervenção médica', 'Sonda, NPT ou internação', 'Risco de vida']],
+    ['Diarreia', ['< 4 evacuações/dia acima do basal', '4–6 evacuações/dia acima do basal; limita AIVD', '≥ 7 evacuações/dia; internação; limita autocuidado', 'Risco de vida']],
+    ['Constipação', ['Ocasional; laxante ou dieta eventuais', 'Persistente com laxante regular; limita AIVD', 'Evacuação manual; limita autocuidado', 'Risco de vida']],
+    ['Mucosite oral', ['Assintomática ou leve', 'Dor moderada; não impede ingestão oral; dieta modificada', 'Dor intensa; interfere na ingestão oral', 'Risco de vida']],
+    ['Anorexia', ['Perda de apetite sem alterar a alimentação', 'Ingestão alterada sem perda de peso significativa', 'Perda de peso/desnutrição; sonda ou NPT', 'Risco de vida']],
+    ['Fadiga', ['Aliviada com repouso', 'Não aliviada com repouso; limita AIVD', 'Não aliviada com repouso; limita autocuidado', '—']],
+    ['Neuropatia periférica sensitiva', ['Assintomática', 'Sintomas moderados; limita AIVD', 'Sintomas graves; limita autocuidado', 'Risco de vida']],
+    ['Síndrome mão-pé', ['Alterações mínimas, sem dor', 'Alterações com dor; limita AIVD', 'Alterações graves com dor; limita autocuidado', '—']],
+    ['Rash / erupção acneiforme', ['< 10% da superfície corporal', '10–30% da SC; limita AIVD', '> 30% da SC; limita autocuidado', 'Risco de vida']],
+    ['Infecção', ['—', 'Tratamento oral indicado', 'Antimicrobiano EV ou procedimento invasivo', 'Risco de vida']],
+    ['Lesão renal aguda / creatinina aumentada', ['> LSN–1,5 × LSN', '> 1,5–3 × basal', '> 3 × basal ou > 4 mg/dL; internação', 'Risco de vida; diálise']],
+    ['TGO/TGP aumentadas', ['> LSN–3 × LSN', '> 3–5 × LSN', '> 5–20 × LSN', '> 20 × LSN']],
+    ['Bilirrubina aumentada', ['> LSN–1,5 × LSN', '> 1,5–3 × LSN', '> 3–10 × LSN', '> 10 × LSN']],
+    ['Hipertensão', ['PAS 120–139 ou PAD 80–89', 'PAS 140–159 ou PAD 90–99', 'PAS ≥ 160 ou PAD ≥ 100; > 1 droga', 'Risco de vida']],
+    ['Tromboembolismo', ['Superficial; intervenção não indicada', 'Intervenção médica indicada', 'Intervenção urgente (ex.: TEP)', 'Instabilidade hemodinâmica']],
+    ['Insuficiência cardíaca / FEVE diminuída', ['Assintomática; alteração em exame', 'Sintomas com esforço moderado', 'Sintomas em repouso ou mínimo esforço', 'Risco de vida']],
+    ['Reação infusional', ['Leve e transitória', 'Interrupção da infusão; responde a tratamento', 'Prolongada ou recorrente; internação', 'Risco de vida']],
+    ['Pneumonite', ['Assintomática; achado de imagem', 'Sintomática; limita AIVD', 'Sintomas graves; O₂ indicado', 'Risco de vida']],
+    ['Hiponatremia', ['< LIN–130 mmol/L', '125–129 mmol/L assintomática', '125–129 sintomática ou 120–124', '< 120 mmol/L']],
+    ['Hipomagnesemia', ['< LIN–1,2 mg/dL', '< 1,2–0,9 mg/dL', '< 0,9–0,7 mg/dL', '< 0,7 mg/dL']],
+    ['Delirium / confusão', ['Desorientação leve', 'Moderada; limita AIVD', 'Grave; limita autocuidado', 'Risco de vida']],
+    ['Queda', ['Sem lesão ou mínima', 'Lesão com intervenção não invasiva', 'Internação indicada', '—']],
+    ['Perda de peso', ['5 a < 10% do basal', '10 a < 20% do basal', '≥ 20% do basal', '—']],
+    ['Alopecia', ['< 50% de perda', '≥ 50% de perda', '—', '—']],
+    ['Disgeusia', ['Alteração sem mudar a dieta', 'Alteração com mudança na dieta', '—', '—']],
+    ['Hipotireoidismo', ['Assintomático', 'Sintomático; reposição indicada', 'Grave; limita autocuidado', 'Risco de vida']],
+    ['Colite', ['Assintomática', 'Dor abdominal; muco ou sangue nas fezes', 'Dor intensa; sinais peritoneais', 'Risco de vida']]
+  ];
+  OG.CTCAE = CTCAE;
+  var CONDUTAS = ['Mantida dose', 'Dose reduzida', 'Ciclo adiado', 'Esquema trocado', 'Tratamento suspenso', 'Tratamento encerrado'];
+  function dicaGrau(termo, g) { var t = CTCAE.filter(function (x) { return x[0] === termo; })[0]; if (!t || !g) return ''; return g === 5 ? 'Óbito relacionado ao evento' : (t[1][g - 1] || ''); }
+  function grauBadge(g) { g = Number(g); return OG.badge('G' + g, g >= 3 ? 'alterado' : g === 2 ? 'risco' : 'info'); }
+  OG.ciclosDe = function (pid) {
+    return (S.data.ciclos || []).filter(function (c) { return c.pacienteId === pid && c.status !== 'cancelado'; })
+      .sort(function (a, b) { return Number(b.numero) - Number(a.numero) || String(b.data).localeCompare(String(a.data)); });
+  };
+
+  OG.tTrat = function (b, p, avs, edit) {
+    var l = OG.ciclosDe(p.id), ult = l[0], max = 0, nG3 = 0;
+    l.forEach(function (c) { (c.toxicidades || []).forEach(function (t) { if (t.grau > max) max = t.grau; if (t.grau >= 3) nG3++; }); });
+    var esq = ult ? ult.esquema : ((OG.ultimoValor(p.id, 'm1', 'esquema') || {}).v || '—');
+    b.innerHTML = '<div class="grid g4 mb16" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">' +
+      [['flask', 'Ciclos registrados', l.length], ['pill', 'Esquema atual', esc(esq)], ['calendar', 'Último ciclo', ult ? dt(ult.data) : '—'], ['alert', 'Maior toxicidade', max ? 'G' + max + (nG3 ? ' · ' + nG3 + ' evento(s) G≥3' : '') : 'Nenhuma']]
+        .map(function (k) { return '<div class="card kpi"><div class="ki">' + ic(k[0]) + '</div><div style="min-width:0"><div class="xs muted">' + k[1] + '</div><div class="b" style="font-size:15px;overflow:hidden;text-overflow:ellipsis">' + k[2] + '</div></div></div>'; }).join('') + '</div>' +
+      '<div class="card"><div class="card-h" style="flex-wrap:wrap"><h3>Ciclos de tratamento e toxicidade (CTCAE v5.0)</h3><div class="sp"></div>' +
+      '<button class="btn sm" id="ttCalc">' + ic('activity') + 'Calcular dose</button><button class="btn sm" id="ttPr">' + ic('printer') + 'Prontuário</button>' +
+      (edit ? '<button class="btn sm pri" id="ttN">' + ic('plus') + 'Registrar ciclo</button>' : '') + '</div>' +
+      (l.length ? '<div class="twrap"><table class="tbl cards"><thead><tr><th>Ciclo</th><th>Data</th><th>Esquema</th><th>Dose</th><th>Toxicidades</th><th>Conduta</th><th>Registrado por</th></tr></thead><tbody>' +
+        l.map(function (c) {
+          var tx = (c.toxicidades || []).slice().sort(function (a, z) { return z.grau - a.grau; });
+          return '<tr class="clk" data-c="' + c.id + '"><td class="first"><b>C' + esc(c.numero) + '</b>' + (c.linha ? '<div class="xs muted">' + esc(c.linha) + '</div>' : '') + '</td><td data-l="Data">' + dt(c.data) + '</td><td data-l="Esquema">' + esc(c.esquema) + '</td>' +
+            '<td data-l="Dose">' + (has(c.dosePct) ? esc(c.dosePct) + '%' : '—') + (has(c.sc) ? '<div class="xs muted">SC ' + esc(String(c.sc).replace('.', ',')) + ' m²</div>' : '') + '</td>' +
+            '<td data-l="Toxicidades">' + (tx.length ? tx.map(function (t) { return '<div class="small" style="margin:2px 0">' + grauBadge(t.grau) + ' ' + esc(t.termo) + '</div>'; }).join('') : '<span class="muted small">Sem toxicidade registrada</span>') + '</td>' +
+            '<td data-l="Conduta">' + esc(c.conduta || '—') + '</td><td data-l="Registrado por" class="xs">' + esc(OG.nomeUser(c.atualizadoPor || c.criadoPor)) + '<div class="muted">' + OG.dth(c.atualizadoEm || c.criadoEm) + '</div></td></tr>';
+        }).join('') + '</tbody></table></div>'
+        : OG.empty('flask', 'Nenhum ciclo registrado', 'Registre cada ciclo com a data, o esquema, a dose e as toxicidades observadas desde o ciclo anterior.', edit ? '<button class="btn pri" id="ttN2">' + ic('plus') + 'Registrar 1º ciclo</button>' : '')) +
+      '<div class="card-b"><div class="note n-info small">' + ic('info', 'sm') + '<div>Graus pela CTCAE v5.0: 1 leve · 2 moderado (limita AIVD) · 3 grave (limita autocuidado/internação) · 4 risco de vida · 5 óbito. Toxicidade grau ≥ 3 avisa o profissional responsável pelo paciente.</div></div></div></div>';
+    var n = $('#ttN', b) || null; if (n) n.onclick = function () { OG.formCiclo({ pacienteId: p.id }); };
+    var n2 = $('#ttN2', b); if (n2) n2.onclick = function () { OG.formCiclo({ pacienteId: p.id }); };
+    $('#ttCalc', b).onclick = function () { OG.go('calc', { pac: p.id }); };
+    $('#ttPr', b).onclick = function () { OG.prontuario(p.id); };
+    $$('[data-c]', b).forEach(function (r) { r.onclick = function () { OG.formCiclo(OG.get('ciclos', r.dataset.c), !edit); }; });
+  };
+
+  OG.formCiclo = function (c, soLeitura) {
+    c = c || {};
+    var p = OG.get('pacientes', c.pacienteId); if (!p) return;
+    var novo = !c.id, l = OG.ciclosDe(p.id), ult = l[0];
+    var x = novo ? { numero: ult ? Number(ult.numero) + 1 : 1, data: OG.hoje(), esquema: ult ? ult.esquema : ((OG.ultimoValor(p.id, 'm1', 'esquema') || {}).v || ''), linha: ult ? ult.linha : '', intencao: ult ? ult.intencao : ((OG.ultimoValor(p.id, 'm1', 'intencao') || {}).v || ''),
+      dosePct: ult && has(ult.dosePct) ? ult.dosePct : 100, peso: ult && has(ult.peso) ? ult.peso : ((OG.ultimoValor(p.id, 'm1', 'peso') || {}).v || ''), conduta: '', toxicidades: [], observacoes: '' } : JSON.parse(JSON.stringify(c));
+    var alt = nm((OG.ultimoValor(p.id, 'm1', 'altura') || {}).v); if (alt && alt < 3) alt = alt * 100;
+    var tox = (x.toxicidades || []).slice();
+    var esquemas = {}; (S.data.ciclos || []).forEach(function (k) { if (k.esquema) esquemas[k.esquema] = 1; }); S.data.avaliacoes.forEach(function (a) { var e = a.dados && a.dados.m1 && a.dados.m1.esquema; if (e) esquemas[e] = 1; });
+    var dis = soLeitura ? ' disabled' : '';
+    var m = OG.modal({ title: (novo ? 'Registrar ciclo' : 'Ciclo ' + x.numero) + ' — ' + p.nome, icon: 'flask', size: 'lg', body:
+      (novo && ult ? '<div class="note n-info mb12 small">' + ic('history', 'sm') + '<div>Esquema, linha, dose e peso sugeridos a partir do ciclo ' + esc(ult.numero) + ' (' + dt(ult.data) + '). Confira antes de salvar.</div></div>' : '') +
+      '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px">' +
+      '<div class="fld"><label>Nº do ciclo</label><input class="inp" id="fcN" type="number" min="1" max="300" value="' + esc(x.numero) + '"' + dis + '></div>' +
+      '<div class="fld"><label>Data</label><input class="inp" id="fcD" type="date" value="' + esc(x.data) + '"' + dis + '></div>' +
+      '<div class="fld"><label>Linha</label><select class="sel" id="fcL"' + dis + '>' + ['', '1ª linha', '2ª linha', '3ª linha ou mais', 'Neoadjuvante', 'Adjuvante', 'Manutenção'].map(function (o) { return '<option' + (o === x.linha ? ' selected' : '') + ' value="' + o + '">' + (o || '—') + '</option>'; }).join('') + '</select></div>' +
+      '<div class="fld"><label>Intenção</label><select class="sel" id="fcI"' + dis + '>' + ['', 'Curativa', 'Adjuvante', 'Paliativa'].map(function (o) { return '<option' + (o === x.intencao ? ' selected' : '') + ' value="' + o + '">' + (o || '—') + '</option>'; }).join('') + '</select></div></div>' +
+      '<div class="fld mt12"><label>Esquema</label><input class="inp" id="fcE" list="fcEl" autocomplete="off" maxlength="200" value="' + esc(x.esquema) + '"' + dis + ' placeholder="Ex.: FOLFOX, carboplatina + paclitaxel"><datalist id="fcEl">' + Object.keys(esquemas).map(function (e) { return '<option value="' + esc(e) + '">'; }).join('') + '</datalist></div>' +
+      '<div class="grid mt12" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px">' +
+      '<div class="fld"><label>Dose aplicada (% da dose plena)</label><input class="inp" id="fcP" type="number" min="1" max="200" value="' + esc(x.dosePct) + '"' + dis + '></div>' +
+      '<div class="fld"><label>Peso (kg)</label><input class="inp" id="fcW" type="number" step="0.1" value="' + esc(x.peso) + '"' + dis + '></div>' +
+      '<div class="fld"><label>Superfície corporal (m²)</label><input class="inp" id="fcS" type="number" step="0.01" value="' + esc(x.sc || '') + '"' + dis + '><span class="hint" id="fcSh"></span></div>' +
+      '<div class="fld"><label>Conduta neste ciclo</label><select class="sel" id="fcC"' + dis + '><option value="">—</option>' + CONDUTAS.map(function (o) { return '<option' + (o === x.conduta ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select></div></div>' +
+      '<h4 class="mt20 mb12">Toxicidades desde o ciclo anterior</h4><div id="fcT"></div>' + (soLeitura ? '' : '<button class="btn sm mt8" id="fcTA">' + ic('plus') + 'Adicionar toxicidade</button>') +
+      '<datalist id="fcTl">' + CTCAE.map(function (t) { return '<option value="' + esc(t[0]) + '">'; }).join('') + '</datalist>' +
+      '<div class="fld mt16"><label>Observações</label><textarea class="ta" id="fcO" rows="3" maxlength="2000"' + dis + '>' + esc(x.observacoes || '') + '</textarea></div>' +
+      (!novo ? '<div class="xs muted mt12">Registrado por ' + esc(OG.nomeUser(x.criadoPor)) + ' em ' + OG.dth(x.criadoEm) + (x.atualizadoEm ? ' · última alteração ' + OG.dth(x.atualizadoEm) + ' por ' + esc(OG.nomeUser(x.atualizadoPor)) : '') + '</div>' : ''),
+      foot: (soLeitura ? '<button class="btn" data-x>Fechar</button>' : (!novo ? '<button class="btn danger ghost" id="fcX">Cancelar registro</button><div class="sp"></div>' : '') + '<button class="btn" data-x>Fechar</button><button class="btn pri" id="fcOk">' + ic('save') + 'Salvar ciclo</button>') });
+    function scAuto() {
+      var w = nm($('#fcW', m.el).value), s = F.sc(w, alt), h = $('#fcSh', m.el);
+      if (s && !soLeitura) { h.textContent = 'Calculada (Mosteller, altura ' + fx(alt, 0) + ' cm): ' + fx(s.most, 2) + ' m²'; if (!$('#fcS', m.el).value || $('#fcS', m.el).dataset.auto) { $('#fcS', m.el).value = s.most.toFixed(2); $('#fcS', m.el).dataset.auto = '1'; } }
+      else h.textContent = alt ? '' : 'Sem altura nas avaliações: informe a SC.';
+    }
+    function desenharTox() {
+      var box = $('#fcT', m.el);
+      box.innerHTML = tox.length ? tox.map(function (t, i) {
+        return '<div class="medrow" data-i="' + i + '" style="display:grid;grid-template-columns:minmax(0,2fr) 110px auto;gap:8px;align-items:start;margin-bottom:8px">' +
+          '<div><input class="inp" data-tk="termo" list="fcTl" placeholder="Evento (CTCAE)" value="' + esc(t.termo) + '"' + dis + '><div class="xs muted mt8" data-dica>' + esc(dicaGrau(t.termo, t.grau)) + '</div></div>' +
+          '<select class="sel" data-tk="grau"' + dis + '><option value="">Grau</option>' + [1, 2, 3, 4, 5].map(function (g) { return '<option value="' + g + '"' + (Number(t.grau) === g ? ' selected' : '') + '>Grau ' + g + '</option>'; }).join('') + '</select>' +
+          (soLeitura ? '' : '<button class="icbtn" data-tdel="' + i + '" title="Remover">' + ic('x') + '</button>') + '</div>';
+      }).join('') : '<div class="small muted">Nenhuma toxicidade registrada neste ciclo.</div>';
+      $$('[data-i]', box).forEach(function (r) {
+        var i = +r.dataset.i;
+        $$('[data-tk]', r).forEach(function (e) { var h = function () { tox[i][e.dataset.tk] = e.dataset.tk === 'grau' ? (e.value ? Number(e.value) : '') : e.value; $('[data-dica]', r).textContent = dicaGrau(tox[i].termo, tox[i].grau); }; e.oninput = h; e.onchange = h; });
+      });
+      $$('[data-tdel]', box).forEach(function (bt) { bt.onclick = function () { tox.splice(+bt.dataset.tdel, 1); desenharTox(); }; });
+    }
+    desenharTox(); scAuto();
+    if (soLeitura) return;
+    $('#fcW', m.el).oninput = scAuto;
+    $('#fcS', m.el).oninput = function () { delete this.dataset.auto; };
+    $('#fcTA', m.el).onclick = function () { tox.push({ termo: '', grau: '' }); desenharTox(); var i = $$('#fcT [data-tk=termo]', m.el); if (i.length) i[i.length - 1].focus(); };
+    var cx = $('#fcX', m.el);
+    if (cx) cx.onclick = function () {
+      OG.confirm('O ciclo ficará marcado como cancelado (não é apagado). Informe o motivo.', { title: 'Cancelar registro do ciclo', danger: true, input: 'Motivo', inputReq: true, ok: 'Cancelar registro' }).then(function (v) {
+        if (v === false) return;
+        OG.api('ciclo.cancelar', { id: x.id, motivo: v === true ? '' : v }).then(function (r) { OG.merge('ciclos', r); m.close(); OG.toast('Registro do ciclo cancelado.', 'ok'); }).catch(OG.erro);
+      });
+    };
+    $('#fcOk', m.el).onclick = function () {
+      var bt = this, ts = tox.filter(function (t) { return String(t.termo || '').trim(); });
+      if (ts.some(function (t) { return !t.grau; })) return OG.toast('Informe o grau de cada toxicidade.', 'warn');
+      var pl = { id: x.id || null, versao: x.versao, pacienteId: p.id, numero: $('#fcN', m.el).value, data: $('#fcD', m.el).value, linha: $('#fcL', m.el).value, intencao: $('#fcI', m.el).value,
+        esquema: $('#fcE', m.el).value.trim(), dosePct: $('#fcP', m.el).value, peso: $('#fcW', m.el).value, sc: $('#fcS', m.el).value, conduta: $('#fcC', m.el).value, toxicidades: ts, observacoes: $('#fcO', m.el).value };
+      OG.busy(bt, true);
+      OG.api('ciclo.salvar', pl, { opId: OG.uid() }).then(function (r) {
+        OG.merge('ciclos', r); m.close();
+        var g = ts.filter(function (t) { return t.grau >= 3; });
+        OG.toast('Ciclo ' + r.numero + ' salvo.' + (g.length ? ' Toxicidade grau ≥ 3 registrada.' : ''), g.length ? 'warn' : 'ok');
+        if (g.length && OG.can('clinico.editar')) OG.confirm('Foi registrada toxicidade grau ≥ 3 (' + g.map(function (t) { return t.termo + ' G' + t.grau; }).join(', ') + '). Deseja registrar uma intervenção no plano de cuidado?', { title: 'Toxicidade grave', ok: 'Registrar intervenção' }).then(function (v) {
+          if (v !== false) OG.formIntervencao({ pacienteId: p.id, descricao: 'Manejo de toxicidade (ciclo ' + r.numero + '): ' + g.map(function (t) { return t.termo + ' G' + t.grau; }).join(', '), dominio: 'toxicidade', especialidade: 'Oncologia', prioridade: 'alta', origem: 'ciclo' });
+        });
+      }).catch(function (e) { OG.busy(bt, false); OG.erro(e); });
+    };
+  };
+
+  /* ============================ PRONTUÁRIO DO PACIENTE ============================ */
+  function lblCampo(mod, id, v) { var c = Engine.campoDef(mod, id); return c && OG.lbl ? OG.lbl(c, v) : String(v); }
+  function montarProntuario(p) {
+    var S2 = [], txt = [], agora = new Date().toISOString(), u = S.user || {};
+    var avs = OG.pacAvals(p.id), ua = OG.ultimaConcluida(p.id) || avs[0] || null;
+    function sec(t, rows, html) { S2.push({ t: t, rows: rows, html: html }); }
+    sec('Identificação', [['Nome', p.nome], ['Prontuário', p.prontuario], ['Nascimento', dt(p.nascimento) + ' (' + OG.idade(p.nascimento) + ' anos)'], ['Sexo', p.sexo === 'F' ? 'Feminino' : 'Masculino'],
+      ['Diagnóstico', p.diagnostico || '—'], ['Situação', p.situacao || '—'], ['Telefone', p.telefone || '—'], ['Contato / cuidador', (p.contatoNome || '—') + (p.contatoTelefone ? ' · ' + p.contatoTelefone : '')], ['Responsável', OG.nomeUser(p.donoId)]]);
+    // contexto oncológico: valor mais recente de cada campo do módulo 1
+    var m1 = Engine.modulo('m1'), ctx = [];
+    m1.secoes.forEach(function (s) { s.campos.forEach(function (c) { var x = OG.ultimoValor(p.id, 'm1', c.id); if (x && !/_data$/.test(c.id)) ctx.push([c.l + (c.u ? ' (' + c.u + ')' : ''), lblCampo('m1', c.id, x.v) + (/creatinina|hemoglobina|albumina/.test(c.id) && OG.ultimoValor(p.id, 'm1', c.id + '_data') ? ' em ' + dt(OG.ultimoValor(p.id, 'm1', c.id + '_data').v) : '')]); }); });
+    var w = nm((OG.ultimoValor(p.id, 'm1', 'peso') || {}).v), h = nm((OG.ultimoValor(p.id, 'm1', 'altura') || {}).v); if (h && h < 3) h = h * 100;
+    var sc = F.sc(w, h); if (sc) ctx.push(['Superfície corporal (Mosteller)', fx(sc.most, 2) + ' m²']);
+    if (w && h) ctx.push(['IMC', fx(w / Math.pow(h / 100, 2), 1) + ' kg/m²']);
+    var cr = nm((OG.ultimoValor(p.id, 'm1', 'creatinina') || {}).v), cg = F.cg(OG.idade(p.nascimento), w, cr, p.sexo); if (cg) ctx.push(['Clearance de creatinina (Cockcroft-Gault)', fx(cg, 0) + ' mL/min']);
+    if (ctx.length) sec('Contexto oncológico e clínico', ctx);
+    // avaliação geriátrica
+    if (ua) {
+      var esc2 = ua.escores || {}, linhas = Object.keys(esc2).filter(function (k) { return esc2[k] && esc2[k].escore !== null && esc2[k].escore !== undefined; })
+        .map(function (k) { var e = esc2[k]; return [OG.nomeInstr(k), String(e.escore).replace('.', ',') + (e.classe ? ' — ' + e.classe : '')]; });
+      var doms = ((ua.resumo || {}).dominios || []).filter(function (d) { return d.status !== 'nao_avaliado'; }).map(function (d) { return [d.nome, ({ ok: 'Preservado', risco: 'Risco', alterado: 'Alterado', pendente: 'Validação pendente', info: 'Registrado' }[d.status] || d.status)]; });
+      sec('Avaliação geriátrica ampla — ' + ({ triagem: 'triagem', cga: 'CGA completa', reavaliacao: 'reavaliação' }[ua.tipo] || '') + ' de ' + dt(ua.concluidaEm || ua.iniciadaEm) + (ua.status === 'concluida' ? '' : ' (em andamento)'), doms.concat(linhas));
+      var m15 = (ua.dados || {}).m15 || {};
+      if (m15.decisao || m15.decisao_just) sec('Decisão terapêutica', [['Decisão', m15.decisao || '—'], ['Justificativa', m15.decisao_just || '—'], ['Responsável', m15.decisao_resp || '—']]);
+    }
+    // medicamentos e comorbidades
+    var mx = OG.ultimoValor(p.id, 'm7', 'meds'), meds = mx ? mx.v.filter(function (m) { return m && m.nome; }) : [];
+    if (meds.length) sec('Medicamentos em uso (' + meds.length + ')', meds.map(function (m) { return [m.nome, [m.dose, m.posologia, m.indicacao].filter(Boolean).join(' · ') || '—']; }));
+    var cm = [];
+    Engine.modulo('m6').secoes[0].campos.forEach(function (c) { var x = OG.ultimoValor(p.id, 'm6', c.id); if (x && x.v === 'sim') cm.push(c.l); });
+    var lx = OG.ultimoValor(p.id, 'm6', 'lista'); if (lx) lx.v.forEach(function (c) { if (c && c.nome) cm.push(c.nome + (c.cid ? ' (' + c.cid + ')' : '')); });
+    if (cm.length) sec('Comorbidades', cm.map(function (c) { return [c, '']; }));
+    // tratamento
+    var cic = OG.ciclosDe(p.id).slice().reverse();
+    if (cic.length) sec('Tratamento oncológico — ciclos', cic.map(function (c) {
+      return ['C' + c.numero + ' · ' + dt(c.data), c.esquema + (has(c.dosePct) ? ' · dose ' + c.dosePct + '%' : '') + (c.conduta ? ' · ' + c.conduta : '') + ((c.toxicidades || []).length ? ' · Toxicidade: ' + c.toxicidades.map(function (t) { return t.termo + ' G' + t.grau; }).join(', ') : ' · sem toxicidade registrada')];
+    }));
+    var al = OG.alertasAbertos(p.id);
+    if (al.length) sec('Alertas clínicos em aberto', al.map(function (a) { return [({ critica: 'CRÍTICO', alta: 'Alta', media: 'Média', baixa: 'Baixa' }[a.severidade] || a.severidade), a.mensagem]; }));
+    var iv = S.data.intervencoes.filter(function (x) { return x.pacienteId === p.id && x.status !== 'cancelada'; });
+    if (iv.length) sec('Plano de cuidado', iv.map(function (x) { return [x.descricao, (x.especialidade || '') + ' · ' + ({ pendente: 'pendente', em_andamento: 'em andamento', concluida: 'concluída' }[x.status] || x.status) + (x.prazo ? ' · prazo ' + dt(x.prazo) : '')]; }));
+    var pr = OG.proxReav(p.id); if (pr) sec('Próxima reavaliação', [[dt(pr.data), pr.motivo || '']]);
+    if (avs.length) sec('Histórico de avaliações', avs.map(function (a) { return [dt(a.iniciadaEm), ({ triagem: 'Triagem', cga: 'CGA completa', reavaliacao: 'Reavaliação' }[a.tipo] || a.tipo) + ' · ' + (a.status === 'concluida' ? 'concluída em ' + dt(a.concluidaEm) : 'em andamento')]; }));
+    // HTML
+    var css = 'body{font-family:Arial,Helvetica,sans-serif;color:#1d2b2f;margin:28px;font-size:12.5px}h1{font-size:18px;margin:0 0 2px}h2{font-size:13.5px;margin:18px 0 6px;padding-bottom:4px;border-bottom:2px solid #168A83;color:#103D46}table{width:100%;border-collapse:collapse}td{padding:4px 6px;border-bottom:1px solid #e3e8ea;vertical-align:top}td.k{width:36%;color:#4a5a60}.hd{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid #103D46;padding-bottom:10px}.mt{color:#5b6b70;font-size:11px}.ft{margin-top:26px;font-size:10.5px;color:#6b7a80;border-top:1px solid #ccd;padding-top:8px}.ass{margin-top:40px;width:280px;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:11px}@media print{body{margin:14mm}}';
+    var html = '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Prontuário — ' + esc(p.nome) + '</title><style>' + css + '</style></head><body>' +
+      '<div class="hd"><div><h1>Prontuário oncogeriátrico</h1><div class="mt">Hospital Escola UFPel · Serviço de Oncogeriatria</div></div><div class="mt" style="text-align:right">Emitido em ' + OG.dth(agora) + '<br>por ' + esc(u.nome || '') + (u.registro ? ' · ' + esc(u.registro) : '') + '</div></div>' +
+      S2.map(function (s) { return '<h2>' + esc(s.t) + '</h2><table>' + s.rows.map(function (r) { return '<tr><td class="k">' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table>'; }).join('') +
+      '<div class="ass">' + esc(u.nome || 'Profissional responsável') + (u.registro ? '<br>' + esc(u.registro) : '') + '</div>' +
+      '<div class="ft">Documento gerado pelo aplicativo OncoGeriatria HE-UFPel a partir dos registros da equipe. Não substitui o prontuário oficial: confira as informações antes de anexar ou assinar.</div></body></html>';
+    txt.push('PRONTUÁRIO ONCOGERIÁTRICO — HE-UFPel', 'Emitido em ' + OG.dth(agora) + ' por ' + (u.nome || '') + (u.registro ? ' (' + u.registro + ')' : ''), '');
+    S2.forEach(function (s) { txt.push(s.t.toUpperCase()); s.rows.forEach(function (r) { txt.push('- ' + r[0] + (r[1] ? ': ' + r[1] : '')); }); txt.push(''); });
+    txt.push('Gerado pelo aplicativo OncoGeriatria HE-UFPel. Conferir antes de registrar no prontuário oficial.');
+    return { html: html, texto: txt.join('\n') };
+  }
+  OG.montarProntuario = montarProntuario;
+  function copiar(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+    return new Promise(function (res, rej) { var a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy') ? res() : rej(); } catch (e) { rej(e); } a.remove(); });
+  }
+  OG.prontuario = function (pid) {
+    var p = OG.get('pacientes', pid); if (!p) return;
+    var d = montarProntuario(p);
+    var m = OG.modal({ title: 'Prontuário — ' + p.nome, icon: 'printer', size: 'lg', body:
+      '<div class="note n-info mb12 small">' + ic('info', 'sm') + '<div>Para levar ao sistema do hospital (AGHU), use <b>Copiar texto</b> e cole na evolução, ou <b>Imprimir / salvar PDF</b> para anexar. Funciona também sem internet, com os dados já carregados.</div></div>' +
+      '<iframe id="prIf" title="Prontuário" style="width:100%;height:62vh;border:1px solid var(--bd);border-radius:12px;background:#fff"></iframe>',
+      foot: '<button class="btn" data-x>Fechar</button><button class="btn" id="prTxt">' + ic('copy') + 'Copiar texto</button><button class="btn pri" id="prImp">' + ic('printer') + 'Imprimir / salvar PDF</button>' });
+    var f = $('#prIf', m.el); f.srcdoc = d.html;
+    $('#prTxt', m.el).onclick = function () { copiar(d.texto).then(function () { OG.toast('Texto copiado. Cole no prontuário do hospital.', 'ok'); }, function () { OG.toast('Não foi possível copiar automaticamente.', 'err'); }); OG.api('pront.registrar', { pacienteId: pid, formato: 'texto' }, { silent: true }).catch(function () { }); };
+    $('#prImp', m.el).onclick = function () { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { OG.toast('Use Ctrl+P na pré-visualização.', 'warn'); } OG.api('pront.registrar', { pacienteId: pid, formato: 'pdf' }, { silent: true }).catch(function () { }); };
+    OG.api('pront.registrar', { pacienteId: pid, formato: 'visualizacao' }, { silent: true }).catch(function () { });
+  };
+})(OG);
 </script>
 
 <script>
@@ -2928,6 +3520,24 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
   function editavel() { var p = pac(); return p && p.acesso !== 'ver' && OG.can('clinico.editar') && av().status !== 'cancelada'; }
   function emCorrecao() { return av().status === 'concluida'; }
   function anterior() { var r = av().reaproveitamento || {}; return r.anteriorId ? OG.get('avaliacoes', r.anteriorId) : null; }
+  /**
+   * Respostas anteriores do paciente para o módulo k: para cada campo, o valor mais recente entre TODAS as outras
+   * avaliações (concluídas ou em andamento), com a data de origem. Só é usado após confirmação do profissional.
+   */
+  function historico(k) {
+    var cur = av(), d = {}, q = {};
+    S.data.avaliacoes.filter(function (a) { return a.id !== cur.id && a.pacienteId === cur.pacienteId && a.status !== 'cancelada' && a.dados && a.dados[k]; })
+      .sort(function (a, b) { return String(b.concluidaEm || b.atualizadoEm || b.iniciadaEm).localeCompare(String(a.concluidaEm || a.atualizadoEm || a.iniciadaEm)); })
+      .forEach(function (a) { var x = a.dados[k]; Object.keys(x).forEach(function (f) { if (f.charAt(0) !== '_' && !(f in d) && Engine.has(x[f])) { d[f] = x[f]; q[f] = a.concluidaEm || a.atualizadoEm || a.iniciadaEm; } }); });
+    return Object.keys(d).length ? { dados: d, quando: q } : null;
+  }
+  /** Textos já usados neste campo em outras avaliações (sugestões de autocompletar). */
+  function sugestoesTexto(k, id) {
+    var cont = {};
+    S.data.avaliacoes.forEach(function (a) { var v = a.dados && a.dados[k] && a.dados[k][id]; if (typeof v === 'string' && v.trim()) { v = v.trim(); cont[v] = (cont[v] || 0) + 1; } });
+    return Object.keys(cont).sort(function (a, b) { return cont[b] - cont[a]; }).slice(0, 40);
+  }
+  window.addEventListener('online', function () { if (!A) return; Object.keys(A.fail).forEach(function (k) { if (A.fail[k] || A.dirty[k]) salvar(k); }); });
   function modulosDoTipo() { return av().tipo === 'triagem' ? Engine.MODULOS.filter(function (m) { return m.id <= 2 || m.id === 16; }) : Engine.MODULOS; }
 
   OG.temPendente = function () { if (!A) return false; return Object.keys(A.dirty).some(function (k) { return A.dirty[k]; }) || Object.keys(A.saving).some(function (k) { return A.saving[k]; }); };
@@ -3017,7 +3627,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
   /* ----------------------- formulário do módulo ----------------------- */
   function desenharModulo() {
     var m = Engine.modulo(A.mod), md = modDados(A.mod), meta = (av().modulos || {})[A.mod] || {}, ed = editavel() && (!emCorrecao() || A.just[A.mod]);
-    var der = Engine.derivados(todosDados(), pac(), av().iniciadaEm), prev = anterior(), prevD = prev && prev.dados ? prev.dados[A.mod] || {} : {};
+    var der = Engine.derivados(todosDados(), pac(), av().iniciadaEm), prev = historico(A.mod), prevD = prev ? prev.dados : {};
     var na = statusMod(A.mod) === 'nao_aplicavel';
     if (!A.resp[A.mod]) A.resp[A.mod] = meta.respondente || 'profissional';
     // sugestões automáticas (G8): preenche só se vazio, marcando a origem
@@ -3033,7 +3643,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       (emCorrecao() && editavel() && !A.just[A.mod] ? '<div class="note n-info" style="margin:14px 20px 0">' + ic('edit') + '<div style="flex:1">Para corrigir este módulo, informe a justificativa.</div><button class="btn sm" id="mCorr">Corrigir módulo</button></div>' : '') +
       (A.just[A.mod] ? '<div class="note n-warn" style="margin:14px 20px 0">' + ic('edit') + '<div>Modo correção · justificativa: "' + esc(A.just[A.mod]) + '"</div></div>' : '') +
       (na ? '<div class="note n-info" style="margin:14px 20px 0">' + ic('info') + '<div style="flex:1">Módulo marcado como <b>não aplicável</b>' + (md._na_motivo ? ': ' + esc(md._na_motivo) : '') + '.</div>' + (ed ? '<button class="btn sm" id="mReab">Reabrir</button>' : '') + '</div>' : '') +
-      (temPrev && ed && !na ? '<details class="prevbox"><summary>' + ic('history') + '<span class="sp">Respostas de ' + dt(prev.concluidaEm || prev.iniciadaEm) + ' disponíveis</span>' + ic('chevd', 'cv') + '</summary><div class="pb">Elas aparecem como referência em cada pergunta e só são usadas após sua confirmação.<div class="mt8"><button class="btn sm" id="mPrevAll">' + ic('history', 'sm') + 'Revisar e usar todas</button></div></div></details>' : '') +
+      (temPrev && ed && !na ? '<details class="prevbox"><summary>' + ic('history') + '<span class="sp">Respostas de avaliações anteriores disponíveis (' + Object.keys(prevD).filter(function (k) { return !Engine.has(md[k]); }).length + ')</span>' + ic('chevd', 'cv') + '</summary><div class="pb">Elas aparecem como referência em cada pergunta e só são usadas após sua confirmação.<div class="mt8"><button class="btn sm" id="mPrevAll">' + ic('history', 'sm') + 'Revisar e usar todas</button></div></div></details>' : '') +
       (m.autorrelato && ed ? '<div style="padding:14px 20px 0" class="row wrap"><span class="small muted">Respondente:</span><div class="pills" id="mResp">' + Engine.RESPONDENTE.map(function (r) { return '<button class="pill' + (A.resp[A.mod] === r.v ? ' on' : '') + '" data-r="' + r.v + '">' + r.l + '</button>'; }).join('') + '</div></div>' : '') +
       '<div class="only-m" id="mSum" style="padding:12px 16px 0"></div>' +
       '<div id="mSecs"' + (na ? ' style="opacity:.55;pointer-events:none"' : '') + '>' + m.secoes.map(function (s, si) { return secaoHTML(m, s, si, md, prevD, prev, ed, der); }).join('') + '</div>' +
@@ -3084,7 +3694,9 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     } else if (c.t === 'num') {
       h += '<div class="row" style="gap:10px;max-width:320px"><input class="inp" data-f="' + c.id + '" type="number" inputmode="decimal" step="' + (c.step || 1) + '" min="' + c.min + '" max="' + c.max + '" value="' + esc(v === undefined ? '' : v) + '"' + dis + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + '>' + (c.u ? '<span class="small muted nowrap">' + esc(c.u) + '</span>' : '') + '</div><div class="ferr" data-err="' + c.id + '"></div>';
     } else if (c.t === 'text') {
-      h += '<input class="inp" data-f="' + c.id + '" value="' + esc(v || '') + '"' + dis + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + ' maxlength="300">';
+      var sgt = ed ? sugestoesTexto(m.key, c.id) : [];
+      h += '<input class="inp" data-f="' + c.id + '" value="' + esc(v || '') + '"' + dis + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + ' maxlength="300"' + (sgt.length ? ' list="dl_' + c.id + '" autocomplete="off"' : '') + '>' +
+        (sgt.length ? '<datalist id="dl_' + c.id + '">' + sgt.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' : '');
     } else if (c.t === 'area') {
       h += '<textarea class="ta" data-f="' + c.id + '" rows="3"' + dis + ' maxlength="3000">' + esc(v || '') + '</textarea>';
     } else if (c.t === 'date') {
@@ -3100,9 +3712,9 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     if (c.id === 'tumor_gigu' && md.tumor_tipo && !Engine.has(v) && Engine.SUGESTAO_GIGU[md.tumor_tipo] && ed) h += '<div class="prev">' + ic('sparkles', 'sm') + ' Sugestão pelo tipo de tumor: Sim <button data-sug="sim">Usar</button></div>';
     // valor anterior (reaproveitamento com confirmação)
     if (prev && ed && Engine.has(prevD[c.id]) && !Engine.has(v) && ['meds', 'comorbs', 'carg', 'resultado'].indexOf(c.t) < 0)
-      h += '<div class="prev">' + ic('history', 'sm') + ' Anterior (' + dt(prev.concluidaEm || prev.iniciadaEm) + '): <b>' + esc(OG.lbl(c, prevD[c.id])) + '</b>' + (c.t === 'date' || /_data$/.test(c.id) ? '' : '') + '<button data-prev="' + c.id + '">Confirmar e usar</button></div>';
+      h += '<div class="prev">' + ic('history', 'sm') + ' Anterior (' + dt(prev.quando[c.id]) + '): <b>' + esc(OG.lbl(c, prevD[c.id])) + '</b>' + (c.t === 'date' || /_data$/.test(c.id) ? '' : '') + '<button data-prev="' + c.id + '">Confirmar e usar</button></div>';
     else if (prev && ed && (c.t === 'meds' || c.t === 'comorbs') && Engine.has(prevD[c.id]) && !Engine.has(v))
-      h += '<div class="prev">' + ic('history', 'sm') + ' A avaliação anterior tem ' + prevD[c.id].length + ' item(ns). <button data-prev="' + c.id + '">Revisar e importar</button></div>';
+      h += '<div class="prev">' + ic('history', 'sm') + ' A avaliação de ' + dt(prev.quando[c.id]) + ' tem ' + prevD[c.id].length + ' item(ns). <button data-prev="' + c.id + '">Revisar e importar</button></div>';
     if (org && org !== 'manual' && Engine.has(v) && org.indexOf('sugestao') !== 0) h += '<div class="xs muted mt8">' + ic('info', 'sm') + ' Origem: ' + esc(org) + '</div>';
     return h + '</div>';
   }
@@ -3185,7 +3797,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     });
     $$('input[data-multi]', f).forEach(function (i) { i.onchange = function () { var arr = $$('input[data-multi="' + i.dataset.multi + '"]:checked', f).map(function (x) { return x.value; }); alterar(A.mod, i.dataset.multi, arr, 'manual'); }; });
     $$('[data-sug]', f).forEach(function (b) { b.onclick = function () { alterar(A.mod, 'tumor_gigu', b.dataset.sug, 'sugestao pelo tipo de tumor (confirmada)', true); desenharModulo(); }; });
-    $$('[data-prev]', f).forEach(function (b) { b.onclick = function () { var prev = anterior(), k = b.dataset.prev; alterar(A.mod, k, JSON.parse(JSON.stringify(prev.dados[A.mod][k])), 'reaproveitado da avaliação de ' + dt(prev.concluidaEm || prev.iniciadaEm) + ' (confirmado)', true); desenharModulo(); }; });
+    $$('[data-prev]', f).forEach(function (b) { b.onclick = function () { var prev = historico(A.mod), k = b.dataset.prev; if (!prev || !Engine.has(prev.dados[k])) return; alterar(A.mod, k, JSON.parse(JSON.stringify(prev.dados[k])), 'reaproveitado da avaliação de ' + dt(prev.quando[k]) + ' (confirmado)', true); desenharModulo(); }; });
     $$('[data-goto]', f).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); irPara(a.dataset.goto); }; });
     // medicamentos
     var ml = $('#medL', f);
@@ -3348,12 +3960,13 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     (A.dirty[A.mod] ? salvar(A.mod) : Promise.resolve()).then(go).catch(function (e) { OG.busy(btn, false); OG.erro(e); });
   }
   function usarTodosAnteriores() {
-    var prev = anterior(), pd = prev.dados[A.mod] || {}, md = modDados(A.mod), mod = Engine.modulo(A.mod), l = [];
+    var prev = historico(A.mod); if (!prev) return;
+    var pd = prev.dados, md = modDados(A.mod), mod = Engine.modulo(A.mod), l = [];
     mod.secoes.forEach(function (s) { s.campos.forEach(function (c) { if (Engine.has(pd[c.id]) && !Engine.has(md[c.id]) && ['carg', 'resultado'].indexOf(c.t) < 0) l.push(c); }); });
     var m = OG.modal({ title: 'Confirmar respostas anteriores', icon: 'history', size: 'lg', body: '<div class="note n-warn mb12">' + ic('alert') + '<div>Valores clínicos variáveis (peso, exames, quedas, escalas) podem ter mudado. Desmarque o que precisa ser reavaliado.</div></div>' +
-      l.map(function (c) { var variavel = c.t === 'num' || c.t === 'date'; return '<label class="chk" style="display:flex;padding:8px 0;border-bottom:1px dashed var(--bd2)"><input type="checkbox" value="' + c.id + '"' + (variavel ? '' : ' checked') + '><span style="flex:1">' + esc(c.l) + '</span><b class="small">' + esc(Array.isArray(pd[c.id]) ? pd[c.id].length + ' itens' : OG.lbl(c, pd[c.id])) + '</b></label>'; }).join(''),
+      l.map(function (c) { var variavel = c.t === 'num' || c.t === 'date'; return '<label class="chk" style="display:flex;padding:8px 0;border-bottom:1px dashed var(--bd2)"><input type="checkbox" value="' + c.id + '"' + (variavel ? '' : ' checked') + '><span style="flex:1">' + esc(c.l) + '</span><b class="small">' + esc(Array.isArray(pd[c.id]) ? pd[c.id].length + ' itens' : OG.lbl(c, pd[c.id])) + '</b><span class="xs muted" style="margin-left:8px">' + dt(prev.quando[c.id]) + '</span></label>'; }).join(''),
       foot: '<button class="btn" data-x>Cancelar</button><button class="btn pri" id="upOk">Usar selecionadas</button>' });
-    $('#upOk', m.el).onclick = function () { var org = 'reaproveitado da avaliação de ' + dt(prev.concluidaEm || prev.iniciadaEm) + ' (confirmado)'; $$('input:checked', m.el).forEach(function (i) { alterar(A.mod, i.value, JSON.parse(JSON.stringify(pd[i.value])), org, true); }); m.close(); desenharModulo(); };
+    $('#upOk', m.el).onclick = function () { $$('input:checked', m.el).forEach(function (i) { alterar(A.mod, i.value, JSON.parse(JSON.stringify(pd[i.value])), 'reaproveitado da avaliação de ' + dt(prev.quando[i.value]) + ' (confirmado)', true); }); m.close(); desenharModulo(); };
   }
 
   /* ----------------------- painel lateral ----------------------- */
@@ -3566,7 +4179,8 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       '<div class="small muted mt8">' + esc(c.descricao || '') + '</div><div class="xs muted mt8">Criado por ' + esc(OG.nomeUser(p.criadoPor)) + ' em ' + OG.dth(p.criadoEm) + (p.aprovadoEm ? ' · aprovado em ' + OG.dth(p.aprovadoEm) : '') + (p.publicadoEm ? ' · publicado em ' + OG.dth(p.publicadoEm) : '') + '</div></div>' +
       '<div class="row wrap" style="gap:8px" id="peAcoes"></div></div>' +
       (p.parecer && p.status === 'ajustes_solicitados' ? '<div class="note n-warn" style="margin:0 20px 14px">' + ic('msg') + '<div><b>Parecer do aprovador:</b> ' + esc(p.parecer) + '</div></div>' : '') +
-      (c.bloqueado ? '<div class="note n-pend" style="margin:0 20px 14px">' + ic('lock') + '<div><b>Instrumento bloqueado para uso clínico.</b> ' + esc(c.motivo || '') + ' Para liberar, crie uma nova versão com os itens, fórmulas e pontos de corte aprovados.</div></div>' : '') +
+      (c.bloqueado ? (Engine.temItens && Engine.temItens(c.instrumento || p.instrumento) ? '<div class="note n-info" style="margin:0 20px 14px">' + ic('sparkles') + '<div><b>Pronto para liberar.</b> Os itens e o cálculo deste instrumento já estão no aplicativo (o escore aparece nas avaliações). Clique em <b>Criar nova versão</b>: as faixas e regras sugeridas vêm pré-preenchidas. Confira, valide, envie para revisão e, após aprovação, publique — a classificação e os alertas passam a funcionar automaticamente.</div></div>'
+        : '<div class="note n-pend" style="margin:0 20px 14px">' + ic('lock') + '<div><b>Instrumento bloqueado para uso clínico.</b> ' + esc(c.motivo || '') + ' Os itens não estão no aplicativo (versão não definida ou instrumento licenciado): a liberação exige incluir os itens no código.</div></div>') : '') +
       '<div class="tabs" style="padding:0 12px" id="peTabs">' + [['config', 'Configuração'], ['faixas', 'Faixas'], ['regras', 'Regras de alerta (' + (c.regras || []).length + ')'], ['valid', 'Validação'], ['sim', 'Simulação'], ['diff', 'Diferenças'], ['hist', 'Versões e histórico']].map(function (t) { return '<button class="tab' + (pst.edTab === t[0] ? ' on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></div>' +
       '<div class="card mt16"><div class="card-b" id="peB"></div></div>' +
       (ed ? '<div class="card mt16"><div class="card-b"><div class="fld"><label>Justificativa da alteração<span class="req">*</span></label><textarea class="ta" id="peJust" rows="2" placeholder="Obrigatória para envio à revisão clínica">' + esc(pst.just) + '</textarea></div></div></div>' : '');
