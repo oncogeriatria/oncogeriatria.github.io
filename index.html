@@ -1131,8 +1131,13 @@ var Engine = (function () {
       secoes: [
         { titulo: 'Instrumento de triagem', campos: [
           rad('triagem_instr', 'Instrumento', [{ v: 'G8', l: 'G8' }, { v: 'MG8', l: 'mG8 (6 itens)' }, { v: 'VES13', l: 'VES-13' }, { v: 'IVCF20', l: 'IVCF-20' }], { req: 1, def: 'G8' })] },
-        { titulo: 'mG8 — G8 modificado (6 itens)', show: { f: 'triagem_instr', eq: 'MG8' }, campos: [],
-          bloqueado: 'Versão de 6 itens (Martinez-Tapia et al., Oncologist 2016), escore 0 a 35, triagem alterada com ≥ 6. A pontuação de cada item está na tabela original e precisa ser conferida pela equipe antes de entrar no app. Até lá, use o G8.' },
+        { titulo: 'mG8 — G8 modificado (6 itens)', instrumento: 'MG8', show: { f: 'triagem_instr', eq: 'MG8' }, info: 'Audureau E. et al., The Oncologist 2016 (Tabela S1). Escore de 0 a 35; ≥ 6 é alterado e indica a avaliação geriátrica completa. Respostas sugeridas a partir do G8, do ECOG, da lista de medicamentos e das comorbidades, quando já registrados.', campos: [
+          rad('mg8_peso', '1. Perda de peso nos últimos 3 meses', [{ v: 'a', l: '> 3 kg ou não sabe', p: 10 }, { v: 'b', l: '1 a 3 kg', p: 2 }, { v: 'c', l: 'Sem perda de peso', p: 0 }], { req: 1, auto: 'mg8_peso' }),
+          rad('mg8_neuro', '2. Problemas neuropsicológicos', [{ v: 'a', l: 'Demência leve ou grave, ou depressão', p: 3 }, { v: 'b', l: 'Nenhum problema neuropsicológico', p: 0 }], { req: 1, auto: 'mg8_neuro' }),
+          rad('mg8_meds', '3. Toma 6 ou mais medicamentos por dia', [{ v: 'a', l: 'Sim', p: 2 }, { v: 'b', l: 'Não', p: 0 }], { req: 1, auto: 'mg8_meds' }),
+          rad('mg8_saude', '4. Comparado a pessoas da mesma idade, como avalia a própria saúde', [{ v: 'a', l: 'Pior ou não sabe', p: 3 }, { v: 'b', l: 'Igual ou melhor', p: 0 }], { req: 1, auto: 'mg8_saude' }),
+          rad('mg8_ps', '5. Performance status (ECOG)', [{ v: 'a', l: 'ECOG 2, 3 ou 4 — não consegue trabalhar / acamado > 50% / incapacitado', p: 12 }, { v: 'b', l: 'ECOG 1 — restrito em esforço intenso, faz trabalho leve', p: 4 }, { v: 'c', l: 'ECOG 0 — totalmente ativo', p: 0 }], { req: 1, auto: 'mg8_ps' }),
+          rad('mg8_cardio', '6. História de insuficiência cardíaca ou doença coronariana', [{ v: 'a', l: 'Sim', p: 5 }, { v: 'b', l: 'Não', p: 0 }], { req: 1, auto: 'mg8_cardio' })] },
         { titulo: 'G8', instrumento: 'G8', show: { f: 'triagem_instr', eq: 'G8' }, campos: [
           rad('g8_idade', '1. Idade', [{ v: 'a', l: '> 85 anos', p: 0 }, { v: 'b', l: '80 a 85 anos', p: 1 }, { v: 'c', l: '< 80 anos', p: 2 }], { req: 1, auto: 'g8_idade' }),
           rad('g8_ingestao', '2. Redução da ingestão alimentar nos últimos 3 meses', [{ v: 'a', l: 'Grave', p: 0 }, { v: 'b', l: 'Moderada', p: 1 }, { v: 'c', l: 'Sem redução', p: 2 }], { req: 1 }),
@@ -1302,7 +1307,7 @@ var Engine = (function () {
 
   /* ------------------------------ DOMÍNIOS ------------------------------ */
   var DOMINIOS = [
-    { key: 'triagem', nome: 'Triagem', inst: ['G8', 'VES13', 'IVCF20'], acao: 'Realizar avaliação geriátrica completa (módulos 3 a 13).', resp: 'Geriatria' },
+    { key: 'triagem', nome: 'Triagem', inst: ['G8', 'MG8', 'VES13', 'IVCF20'], acao: 'Realizar avaliação geriátrica completa (módulos 3 a 13).', resp: 'Geriatria' },
     { key: 'funcao', nome: 'Funcionalidade', inst: ['KATZ', 'LAWTON'], acao: 'Fisioterapia, terapia ocupacional, avaliação domiciliar, reavaliação da capacidade de autocuidado.', resp: 'Fisioterapia' },
     { key: 'mobilidade', nome: 'Quedas e mobilidade', inst: ['QUEDAS', 'TUG', 'MARCHA', 'SPPB', 'PREENSAO', 'FADIGA'], acao: 'Avaliação de risco, revisão de medicamentos, exercícios, adaptações domiciliares.', resp: 'Fisioterapia' },
     { key: 'comorbidades', nome: 'Comorbidades', inst: ['COMORB', 'CIRSG', 'CHARLSON'], acao: 'Otimização clínica, avaliação cardiológica/renal conforme tratamento.', resp: 'Geriatria' },
@@ -1376,8 +1381,15 @@ var Engine = (function () {
     if (campoAuto === 'g8_idade' && der.idade !== null && der.idade !== undefined) return der.idade > 85 ? 'a' : (der.idade >= 80 ? 'b' : 'c');
     if (campoAuto === 'g8_imc' && der.imc !== null && der.imc !== undefined) return der.imc < 19 ? 'a' : der.imc < 21 ? 'b' : der.imc < 23 ? 'c' : 'd';
     if (campoAuto === 'g8_meds' && der.nMeds !== null && der.nMeds !== undefined) return der.nMeds > 3 ? 'a' : 'b';
+    if (campoAuto === 'mg8_meds' && der.nMeds !== null && der.nMeds !== undefined) return der.nMeds >= 6 ? 'a' : 'b';
     if (!d) return null;
     var m1 = M(d, 'm1'), m2 = M(d, 'm2'), m3 = M(d, 'm3'), m4 = M(d, 'm4'), m6 = M(d, 'm6'), m8 = M(d, 'm8'), m13 = M(d, 'm13');
+    // mG8: reaproveita respostas equivalentes já registradas
+    if (campoAuto === 'mg8_peso') return { a: 'a', b: 'a', c: 'b', d: 'c' }[m2.g8_peso] || null;
+    if (campoAuto === 'mg8_neuro') return { a: 'a', b: 'a', c: 'b' }[m2.g8_neuro] || null;
+    if (campoAuto === 'mg8_saude') return { a: 'a', b: 'a', c: 'b', d: 'b' }[m2.g8_saude] || null;
+    if (campoAuto === 'mg8_ps') return has(m2.ecog) ? (Number(m2.ecog) >= 2 ? 'a' : Number(m2.ecog) === 1 ? 'b' : 'c') : null;
+    if (campoAuto === 'mg8_cardio') { var M6 = M(d, 'm6'); if (M6.cm_ic === 'sim' || M6.ch_iam === 'sim' || M6.ch_icc === 'sim') return 'a'; if (M6.cm_ic === 'nao') return null; return null; }
     var t = m1.tumor_tipo, est = m1.estagio, hem = !!HEMATO[t], estOk = { I: 1, II: 1, III: 1, IV: 1 }[est];
     function yn(v) { return v === 'sim' || v === 'nao' ? v : null; }
     function soNao(v) { return v === 'nao' ? 'nao' : null; }
@@ -1523,6 +1535,7 @@ var Engine = (function () {
     var m2 = M(dados, 'm2'), m3 = M(dados, 'm3'), m4 = M(dados, 'm4'), m5 = M(dados, 'm5'), m6 = M(dados, 'm6'), m8 = M(dados, 'm8'),
       m9 = M(dados, 'm9'), m10 = M(dados, 'm10'), m11 = M(dados, 'm11'), m12 = M(dados, 'm12'), m13 = M(dados, 'm13'), m14 = M(dados, 'm14'), m15 = M(dados, 'm15');
 
+    if (m2.triagem_instr === 'MG8' && Object.keys(m2).some(function (k) { return k.indexOf('mg8_') === 0; })) I.MG8 = somaItens(dados, 'm2', ['mg8_peso', 'mg8_neuro', 'mg8_meds', 'mg8_saude', 'mg8_ps', 'mg8_cardio']);
     if ((m2.triagem_instr || 'G8') === 'G8' && Object.keys(m2).some(function (k) { return k.indexOf('g8_') === 0; }))
       I.G8 = somaItens(dados, 'm2', ['g8_idade', 'g8_ingestao', 'g8_peso', 'g8_mobilidade', 'g8_neuro', 'g8_imc', 'g8_meds', 'g8_saude']);
     if (has(m2.ecog)) I.ECOG = numerico(m2.ecog);
@@ -4248,7 +4261,8 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var F = { d: d, der: der, I: I, m1: m1, m2: m2, achados: [], pend: [] };
     // G8
     F.g8 = I.G8 && I.G8.escore !== null && I.G8.escore !== undefined ? I.G8.escore : null;
-    if ((m2.triagem_instr || 'G8') !== 'G8') F.g8Outro = m2.triagem_instr;
+    if (m2.triagem_instr === 'MG8') F.mg8 = I.MG8 || { escore: null, faltantes: [] };
+    else if ((m2.triagem_instr || 'G8') !== 'G8') F.g8Outro = m2.triagem_instr;
     // Lawton
     var lsec = Engine.modulo('m4').secoes.filter(function (s) { return s.instrumento === 'LAWTON'; })[0], ajuda = [], faltL = [];
     (lsec ? lsec.campos : []).forEach(function (c) { var pt = pontoOpc('m4', c.id, m4[c.id]); if (pt === null) faltL.push(c.l); else if (pt < 3) ajuda.push({ id: c.id, l: c.l, p: pt }); });
@@ -4263,6 +4277,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     F.quedas = Engine.has(m5.quedas) ? Number(m5.quedas) : null;
     // achados → ações
     function ach(txt, acao, mod) { F.achados.push({ t: txt, a: acao, mod: mod }); }
+    if (F.mg8 && F.mg8.escore !== null && F.mg8.escore !== undefined && F.mg8.escore >= 6) ach('mG8 ' + F.mg8.escore + '/35 (≥ 6)', 'Oferecer avaliação geriátrica ampla (AGA)', 'm3');
     if (F.g8 !== null && F.g8 <= 14) ach('G8 ' + F.g8 + '/17 (≤ 14)', 'Oferecer avaliação geriátrica ampla (AGA)', 'm3');
     ajuda.forEach(function (x) { if (x.id === 'law_med') ach('Precisa de ajuda com medicação', 'Registrar quem vai auxiliar com os medicamentos', 'm1'); });
     var outras = ajuda.filter(function (x) { return x.id !== 'law_med'; }); if (outras.length) ach('Precisa de ajuda em: ' + outras.map(function (x) { return x.l.toLowerCase(); }).join(', '), 'Avaliar suporte e cuidador (serviço social/enfermagem)', 'm11');
@@ -4271,7 +4286,8 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     if (F.tug !== null && F.tug >= 12) ach('TUG ' + String(F.tug).replace('.', ',') + ' s (≥ 12 s)', 'Risco de quedas: encaminhar à fisioterapia e orientar prevenção', 'm5');
     if (F.quedas !== null && F.quedas >= 1) ach(F.quedas + ' queda(s) em 6 meses', 'Investigar causas das quedas e revisar medicamentos', 'm5');
     // pendências
-    if (F.g8 === null && !F.g8Outro) F.pend.push({ t: 'G8', mod: 'm2', f: I.G8 && I.G8.faltantes ? I.G8.faltantes.length + ' item(ns)' : 'não aplicado' });
+    if (F.mg8 && (F.mg8.escore === null || F.mg8.escore === undefined)) F.pend.push({ t: 'mG8', mod: 'm2', f: F.mg8.faltantes && F.mg8.faltantes.length ? F.mg8.faltantes.length + ' item(ns) faltando' : 'não aplicado' });
+    if (F.g8 === null && !F.g8Outro && !F.mg8) F.pend.push({ t: 'G8', mod: 'm2', f: I.G8 && I.G8.faltantes ? I.G8.faltantes.length + ' item(ns)' : 'não aplicado' });
     if (F.lawton.escore === null || F.lawton.escore === undefined) F.pend.push({ t: 'Lawton', mod: 'm4', f: faltL.length && faltL.length < (lsec ? lsec.campos.length : 9) ? 'faltam: ' + faltL.join(', ') : 'não aplicado' });
     if (!F.cogOutro && (!F.mc || F.mc.escore === null || F.mc.escore === undefined)) F.pend.push({ t: 'Mini-Cog', mod: 'm8', f: F.mc ? 'falta ' + (Engine.has(m8.mc_palavras) ? 'o desenho do relógio' : 'a evocação das 3 palavras') : 'não aplicado' });
     if (F.carg.escore === null) F.pend.push({ t: 'CARG', mod: 'm13', f: 'faltam: ' + F.carg.itens.filter(function (i) { return i.val === null; }).map(function (i) { return i.l; }).join('; ') });
@@ -4297,7 +4313,8 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var mcE = F.mc && F.mc.escore !== undefined ? F.mc.escore : null, mcst = mcE === null ? null : mcE < 3 ? ['< 3 · alterado', 'alterado'] : ['≥ 3', 'ok'];
     var cg = F.carg, cgst = cg.escore === null ? ['incompleto', 'nao_avaliado'] : [F.cargR.faixa + ' · ≈ ' + F.cargR.pct + '%', F.cargR.faixa === 'baixo' ? 'ok' : F.cargR.faixa === 'alto' ? 'alterado' : 'risco'];
     var b2 = '<div class="fgrid">' +
-      card('G8 (triagem)', F.g8Outro ? null : F.g8, 17, g8st, F.g8Outro ? 'Triagem feita com ' + esc(F.g8Outro) + '.' : 'Faixa 0–17. ≤ 14 sugere oferecer a AGA. · ' + quemQuando('m2'), 'm2') +
+      (F.mg8 ? card('mG8 (triagem, 6 itens)', F.mg8.escore === null ? null : F.mg8.escore, 35, F.mg8.escore === null || F.mg8.escore === undefined ? null : F.mg8.escore >= 6 ? ['≥ 6 · oferecer AGA', 'alterado'] : ['< 6', 'ok'], 'Faixa 0–35. ≥ 6 sugere oferecer a AGA. · ' + quemQuando('m2'), 'm2')
+        : card('G8 (triagem)', F.g8Outro ? null : F.g8, 17, g8st, F.g8Outro ? 'Triagem feita com ' + esc(F.g8Outro) + '.' : 'Faixa 0–17. ≤ 14 sugere oferecer a AGA. · ' + quemQuando('m2'), 'm2')) +
       card('Lawton (AIVD, 9 itens)', lw.escore, 27, lwst, 'Faixa 9–27. · ' + quemQuando('m4'), 'm4', lw.ajuda.length ? '<div class="small mt8"><b>Precisa de ajuda:</b> ' + lw.ajuda.map(function (x) { return '<span class="' + (x.id === 'law_med' ? 'b' : '') + '">' + esc(x.l) + (x.p === 1 ? ' (não consegue)' : ' (com ajuda)') + '</span>'; }).join(', ') + '</div>' : '') +
       card('Mini-Cog', F.cogOutro ? null : mcE, 5, mcst, F.cogOutro ? 'Cognição avaliada com ' + esc(F.cogOutro) + '.' : 'Faixa 0–5. < 3 sinaliza alteração. · ' + quemQuando('m8'), 'm8') +
       card('CARG (toxicidade)', cg.escore === null ? null : cg.escore, 23, cgst, 'Faixas 0–5 baixo · 6–9 intermediário · 10–23 alto. ' + esc(cg.modelo || ''), 'm13',
