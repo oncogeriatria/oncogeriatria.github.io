@@ -535,7 +535,34 @@ tr.shared-glow td{background:linear-gradient(90deg,rgba(94,224,181,.13),rgba(94,
 }
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}.stagger>*{opacity:1}}
 @media print{.side,.top,.bnav,.av-foot{display:none!important}.content{overflow:visible}body{overflow:visible}}
-</style>
+/* cadastro oncológico: escolhas rápidas */
+.pills.wrap{display:flex;background:none;border:0;padding:0;gap:6px}
+.pills.wrap .pill{border:1px solid var(--bd);background:#fff;height:auto;min-height:34px;padding:6px 12px;text-align:left;line-height:1.25}
+.pills.wrap .pill.on{background:var(--ps2);border-color:var(--p);color:var(--p);box-shadow:none}
+.pill.sm{min-height:30px;padding:4px 10px;font-size:12.2px}
+.pill.incomp,.escsel.incomp{border-color:var(--ri)!important;background:var(--rib)!important;color:var(--ri)!important}
+.escsel{display:flex;align-items:center;gap:10px;border:1px solid var(--bd);background:var(--bg);border-radius:10px;padding:9px 12px;max-width:620px}
+.esclist{margin-top:6px;max-height:280px;overflow:auto;border:1px solid var(--bd);border-radius:10px;max-width:620px;background:#fff}
+.escit{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--bd);background:none;padding:9px 12px;cursor:pointer;font-size:13px;color:var(--tx)}
+.escit:hover,.escit.on{background:var(--ps2)}
+.escit small{font-size:11px;color:var(--tx2)}
+.escit.fora{color:var(--tx2)}
+.escit small.mot{color:var(--ri);width:100%}
+.escsep{padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--bd)}
+.estc{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+@media (max-width:700px){.esclist{max-height:46vh}.pills.wrap .pill{min-height:40px}}/* ficha de primeira consulta */
+.fbloco{border:1px solid var(--bd);border-radius:12px;margin-top:12px;background:#fff}
+.fbloco>summary{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;list-style:none}
+.fbloco>summary::-webkit-details-marker{display:none}
+.fbloco[open]>summary .cv{transform:rotate(180deg)}
+.fnum{width:28px;height:28px;border-radius:50%;background:var(--ps2);color:var(--p);display:grid;place-items:center;font-weight:700;flex:none}
+.fcorpo{padding:0 14px 14px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.fcard{border:1px solid var(--bd);border-radius:10px;padding:12px;display:flex;flex-direction:column}
+.fcard.dest{border-color:var(--p);box-shadow:0 0 0 2px var(--ps2)}
+.fcard .btn{align-self:flex-start}
+.fval{font-size:26px;font-weight:700;margin:6px 0 2px}
+.fval small{font-size:13px;color:var(--tx2);font-weight:500}</style>
 
 </head>
 <body>
@@ -730,6 +757,283 @@ var Engine = (function () {
     'Carboplatina + pemetrexede', 'Carboplatina + etoposídeo', 'Docetaxel', 'Paclitaxel semanal', 'Gencitabina', 'Gencitabina + nab-paclitaxel', 'AC (doxorrubicina + ciclofosfamida)',
     'EC (epirrubicina + ciclofosfamida)', 'TC (docetaxel + ciclofosfamida)', 'CMF', 'R-CHOP', 'R-miniCHOP', 'R-CVP', 'ABVD', 'Bendamustina + rituximabe', 'Temozolomida',
     'Imunoterapia (pembrolizumabe)', 'Imunoterapia (nivolumabe)', 'Hormonioterapia (tamoxifeno)', 'Hormonioterapia (inibidor de aromatase)', 'Bloqueio androgênico'];
+  /* ===================== CATÁLOGO ONCOLÓGICO DO SERVIÇO =====================
+     Sítio → histologias → sistema de estadiamento → estádios → protocolos.
+     Catálogo inicial para a equipe revisar e aprovar; toda escolha aceita "Outro — escrever". */
+  var CATALOGO_VERSAO = 'Catálogo inicial 0.1 (dez/2026) — pendente de aprovação da equipe';
+  var OUTRO = 'Outro — escrever';
+  var SISTEMAS = {
+    TNM8: { nome: 'TNM clínico — AJCC 8ª edição', comps: [
+      ['cT', ['cTX', 'cT0', 'cTis', 'cT1', 'cT1a', 'cT1b', 'cT1c', 'cT2', 'cT2a', 'cT2b', 'cT3', 'cT4', 'cT4a', 'cT4b', 'cT4c', 'cT4d']],
+      ['cN', ['cNX', 'cN0', 'cN1', 'cN1a', 'cN1b', 'cN2', 'cN2a', 'cN2b', 'cN2c', 'cN3', 'cN3a', 'cN3b', 'cN3c']],
+      ['cM', ['cM0', 'cM1', 'cM1a', 'cM1b', 'cM1c']]] },
+    FIGO: { nome: 'FIGO', comps: [] },
+    LUGANO: { nome: 'Lugano (Ann Arbor modificado)', comps: [['Sintomas', ['A — sem sintomas B', 'B — com sintomas B']], ['Doença volumosa (bulky)', ['Não', 'Sim']]],
+      estadios: ['I', 'IE', 'II', 'IIE', 'II volumoso', 'III', 'IV'] },
+    RISS: { nome: 'R-ISS (Palumbo, 2015)', comps: [['β2-microglobulina', ['< 3,5 mg/L', '3,5 a 5,4 mg/L', '≥ 5,5 mg/L']], ['Albumina', ['≥ 3,5 g/dL', '< 3,5 g/dL']],
+      ['LDH', ['Normal', 'Acima do normal']], ['Citogenética de alto risco — del(17p), t(4;14) ou t(14;16)', ['Não', 'Sim', 'Não realizada']]], estadios: ['R-ISS I', 'R-ISS II', 'R-ISS III'] },
+    BCLC: { nome: 'BCLC (Barcelona, 2022)', comps: [], estadios: ['BCLC 0', 'BCLC A', 'BCLC B', 'BCLC C', 'BCLC D'] },
+    BINET: { nome: 'Binet', comps: [], estadios: ['Binet A', 'Binet B', 'Binet C'] },
+    RAI: { nome: 'Rai', comps: [], estadios: ['Rai 0', 'Rai I', 'Rai II', 'Rai III', 'Rai IV'] },
+    ELN: { nome: 'Risco genético ELN 2022', comps: [], estadios: ['ELN — favorável', 'ELN — intermediário', 'ELN — adverso'] },
+    LMC: { nome: 'Fase da LMC', comps: [], estadios: ['Fase crônica', 'Fase acelerada', 'Fase blástica'] },
+    OMS_SNC: { nome: 'Grau OMS — CNS5 (2021)', comps: [], estadios: ['Grau 1', 'Grau 2', 'Grau 3', 'Grau 4'] },
+    NA: { nome: 'Sem estadiamento aplicável', comps: [], estadios: ['Não se aplica'] }
+  };
+  var TNM_GERAL = ['0', 'I', 'IA', 'IB', 'II', 'IIA', 'IIB', 'IIC', 'III', 'IIIA', 'IIIB', 'IIIC', 'IV', 'IVA', 'IVB', 'IVC'];
+  // S(nome, cid, sistemas, estádios por sistema, histologias, biomarcadores)
+  function S_(nome, cid, sis, est, hist, biom) { return { nome: nome, cid: cid, sis: sis, est: est || {}, hist: hist || [], biom: biom || [] }; }
+  var SITIOS = [
+    S_('Mama', 'C50', ['TNM8'], { TNM8: ['0', 'IA', 'IB', 'IIA', 'IIB', 'IIIA', 'IIIB', 'IIIC', 'IV'] },
+      ['Carcinoma ductal invasivo', 'Carcinoma lobular invasivo', 'Carcinoma mucinoso', 'Carcinoma metaplásico', 'Carcinoma ductal in situ'],
+      ['RE positivo', 'RE negativo', 'RP positivo', 'HER2 positivo', 'HER2 negativo', 'HER2-low', 'Triplo-negativo', 'BRCA mutado', 'PIK3CA mutado']),
+    S_('Pulmão', 'C34', ['TNM8'], { TNM8: ['0', 'IA1', 'IA2', 'IA3', 'IB', 'IIA', 'IIB', 'IIIA', 'IIIB', 'IIIC', 'IVA', 'IVB', 'Doença limitada (pequenas células)', 'Doença extensa (pequenas células)'] },
+      ['Adenocarcinoma', 'Carcinoma epidermoide (escamoso)', 'Carcinoma de pequenas células', 'Carcinoma de não pequenas células (sem outra especificação)', 'Carcinoma de grandes células', 'Tumor carcinoide'],
+      ['EGFR mutado', 'ALK rearranjado', 'ROS1 rearranjado', 'KRAS G12C', 'BRAF V600E', 'Sem mutação acionável', 'PD-L1 ≥ 50%', 'PD-L1 1–49%', 'PD-L1 < 1%']),
+    S_('Colorretal', 'C18', ['TNM8'], { TNM8: ['0', 'I', 'IIA', 'IIB', 'IIC', 'IIIA', 'IIIB', 'IIIC', 'IVA', 'IVB', 'IVC'] },
+      ['Adenocarcinoma', 'Adenocarcinoma mucinoso', 'Carcinoma com células em anel de sinete', 'Tumor neuroendócrino'],
+      ['RAS selvagem', 'KRAS mutado', 'NRAS mutado', 'BRAF V600E', 'MSI-H / dMMR', 'MSS / pMMR', 'HER2 positivo']),
+    S_('Estômago', 'C16', ['TNM8'], { TNM8: ['I', 'IIA', 'IIB', 'III', 'IVA', 'IVB'] },
+      ['Adenocarcinoma', 'Adenocarcinoma difuso / células em anel de sinete', 'GIST', 'Tumor neuroendócrino'],
+      ['HER2 positivo', 'MSI-H / dMMR', 'PD-L1 CPS ≥ 5', 'Claudina 18.2 positiva']),
+    S_('Esôfago', 'C15', ['TNM8'], { TNM8: ['0', 'I', 'II', 'IIA', 'IIB', 'III', 'IVA', 'IVB'] },
+      ['Carcinoma epidermoide (escamoso)', 'Adenocarcinoma'], ['HER2 positivo', 'PD-L1 CPS ≥ 10', 'MSI-H / dMMR']),
+    S_('Pâncreas', 'C25', ['TNM8'], { TNM8: ['0', 'IA', 'IB', 'IIA', 'IIB', 'III', 'IV'] },
+      ['Adenocarcinoma', 'Tumor neuroendócrino', 'Neoplasia mucinosa papilar intraductal com carcinoma invasivo'], ['BRCA mutado', 'MSI-H / dMMR', 'KRAS selvagem']),
+    S_('Fígado e vias biliares', 'C22', ['TNM8', 'BCLC'], { TNM8: ['IA', 'IB', 'II', 'IIIA', 'IIIB', 'IVA', 'IVB'] },
+      [['Carcinoma hepatocelular', ['BCLC', 'TNM8']], 'Colangiocarcinoma intra-hepático', 'Colangiocarcinoma extra-hepático', 'Carcinoma de vesícula biliar'],
+      ['FGFR2 rearranjado', 'IDH1 mutado', 'HER2 positivo']),
+    S_('Próstata', 'C61', ['TNM8'], { TNM8: ['I', 'IIA', 'IIB', 'IIC', 'IIIA', 'IIIB', 'IIIC', 'IVA', 'IVB'] },
+      ['Adenocarcinoma', 'Carcinoma neuroendócrino / de pequenas células'], ['Sensível à castração', 'Resistente à castração', 'BRCA / HRR mutado']),
+    S_('Bexiga', 'C67', ['TNM8'], { TNM8: ['0a', '0is', 'I', 'II', 'IIIA', 'IIIB', 'IVA', 'IVB'] },
+      ['Carcinoma urotelial', 'Carcinoma epidermoide (escamoso)', 'Adenocarcinoma'], ['FGFR3 alterado', 'PD-L1 positivo']),
+    S_('Rim', 'C64', ['TNM8'], { TNM8: ['I', 'II', 'III', 'IV'] }, ['Carcinoma de células renais', 'Carcinoma de células renais — papilífero', 'Carcinoma de células renais — cromófobo'], []),
+    S_('Ovário', 'C56', ['FIGO', 'TNM8'], { FIGO: ['I', 'IA', 'IB', 'IC1', 'IC2', 'IC3', 'II', 'IIA', 'IIB', 'III', 'IIIA1', 'IIIA2', 'IIIB', 'IIIC', 'IV', 'IVA', 'IVB'] },
+      ['Carcinoma seroso de alto grau', 'Carcinoma seroso de baixo grau', 'Carcinoma endometrioide', 'Carcinoma de células claras', 'Carcinoma mucinoso'], ['BRCA mutado', 'HRD positivo', 'HRD negativo']),
+    S_('Útero / colo do útero', 'C53', ['FIGO', 'TNM8'], { FIGO: ['I', 'IA', 'IA1', 'IA2', 'IB', 'IB1', 'IB2', 'IB3', 'II', 'IIA', 'IIA1', 'IIA2', 'IIB', 'III', 'IIIA', 'IIIB', 'IIIC', 'IIIC1', 'IIIC2', 'IV', 'IVA', 'IVB'] },
+      ['Carcinoma epidermoide do colo', 'Adenocarcinoma do colo', 'Adenocarcinoma endometrioide do endométrio', 'Carcinoma seroso do endométrio', 'Carcinossarcoma'], ['MSI-H / dMMR', 'p53 anormal', 'HER2 positivo', 'PD-L1 CPS ≥ 1']),
+    S_('Cabeça e pescoço', 'C32', ['TNM8'], { TNM8: ['0', 'I', 'II', 'III', 'IVA', 'IVB', 'IVC'] },
+      ['Carcinoma epidermoide (escamoso)', 'Carcinoma de nasofaringe', 'Carcinoma de glândula salivar'], ['HPV / p16 positivo', 'PD-L1 CPS ≥ 1', 'PD-L1 CPS ≥ 20']),
+    S_('Tireoide', 'C73', ['TNM8'], { TNM8: ['I', 'II', 'III', 'IVA', 'IVB'] }, ['Carcinoma papilífero', 'Carcinoma folicular', 'Carcinoma medular', 'Carcinoma anaplásico'], ['BRAF V600E', 'RET alterado']),
+    S_('Linfoma', 'C83', ['LUGANO'], {},
+      ['Linfoma difuso de grandes células B', 'Linfoma folicular', 'Linfoma de Hodgkin', 'Linfoma de células do manto', 'Linfoma de zona marginal', 'Linfoma de células T periférico', 'Outro linfoma'], ['CD20 positivo', 'CD30 positivo']),
+    S_('Mieloma múltiplo', 'C90', ['RISS'], {}, ['Mieloma múltiplo'], ['del(17p)', 't(4;14)', 't(14;16)', 'Ganho 1q']),
+    S_('Leucemia', 'C91', ['BINET', 'RAI', 'ELN', 'LMC', 'NA'], {},
+      [['Leucemia linfocítica crônica', ['BINET', 'RAI']], ['Leucemia mieloide aguda', ['ELN']], ['Leucemia linfoblástica aguda', ['NA']], ['Leucemia mieloide crônica', ['LMC']], ['Síndrome mielodisplásica', ['NA']], ['Outra leucemia', ['NA']]],
+      ['del(17p) / TP53 mutado', 'IGHV não mutado', 'FLT3 mutado', 'NPM1 mutado', 'IDH1/2 mutado', 'BCR-ABL positivo']),
+    S_('Melanoma / pele', 'C43', ['TNM8'], { TNM8: ['0', 'IA', 'IB', 'IIA', 'IIB', 'IIC', 'IIIA', 'IIIB', 'IIIC', 'IIID', 'IV'] },
+      ['Melanoma', 'Carcinoma espinocelular cutâneo', 'Carcinoma de células de Merkel', 'Carcinoma basocelular'], ['BRAF V600 mutado', 'BRAF selvagem']),
+    S_('Sistema nervoso central', 'C71', ['OMS_SNC'], {},
+      ['Glioblastoma, IDH-selvagem', 'Astrocitoma, IDH-mutado', 'Oligodendroglioma', 'Meningioma', 'Linfoma primário do SNC'], ['MGMT metilado', 'MGMT não metilado', 'IDH mutado', 'Codeleção 1p/19q']),
+    S_('Sarcoma de partes moles', 'C49', ['TNM8'], { TNM8: ['IA', 'IB', 'II', 'IIIA', 'IIIB', 'IV'] }, ['Lipossarcoma', 'Leiomiossarcoma', 'Sarcoma pleomórfico indiferenciado', 'GIST'], []),
+    S_('Primário desconhecido', 'C80', ['TNM8', 'NA'], {}, [], []),
+    S_('Em investigação', '', ['TNM8', 'NA'], {}, [], [])
+  ];
+  var HIST_GERAL = (function () { var v = {}, o = []; SITIOS.forEach(function (s) { s.hist.forEach(function (h) { var n = typeof h === 'string' ? h : h[0]; if (!v[n]) { v[n] = 1; o.push(n); } }); }); return o.sort(); })();
+
+  // Protocolos: P(nome, versão, sítio, {hist, int, linha, biom, drogas (nº de citotóxicos), quimio: true se citotóxica})
+  function PR_(n, sitio, x) { return ext({ n: n, v: 'v1', sitio: sitio, drogas: 0, quimio: false }, x || {}); }
+  var CT = function (d, x) { return ext({ drogas: d, quimio: d > 0 }, x || {}); };
+  var PROT_ONCO = [
+    PR_('AC-T dose-densa (doxorrubicina + ciclofosfamida → paclitaxel)', 'Mama', CT(3, { int: ['Curativa', 'Adjuvante', 'Neoadjuvante'] })),
+    PR_('TC (docetaxel + ciclofosfamida)', 'Mama', CT(2, { int: ['Adjuvante', 'Neoadjuvante'] })),
+    PR_('TCHP (docetaxel + carboplatina + trastuzumabe + pertuzumabe)', 'Mama', CT(2, { int: ['Neoadjuvante', 'Adjuvante', 'Curativa'], biom: ['HER2 positivo'] })),
+    PR_('Paclitaxel semanal + trastuzumabe', 'Mama', CT(1, { int: ['Adjuvante'], biom: ['HER2 positivo'] })),
+    PR_('Paclitaxel semanal', 'Mama', CT(1, { int: ['Paliativa', 'Adjuvante'] })),
+    PR_('Capecitabina', 'Mama', CT(1, { int: ['Paliativa', 'Adjuvante'] })),
+    PR_('Inibidor de aromatase (letrozol / anastrozol)', 'Mama', { int: ['Adjuvante', 'Paliativa'], biom: ['RE positivo'] }),
+    PR_('Tamoxifeno', 'Mama', { int: ['Adjuvante', 'Paliativa'], biom: ['RE positivo'] }),
+    PR_('Inibidor de CDK4/6 + hormonioterapia', 'Mama', { int: ['Paliativa'], biom: ['RE positivo', 'HER2 negativo'] }),
+    PR_('Trastuzumabe deruxtecana', 'Mama', { int: ['Paliativa'], linha: ['2ª linha', '3ª linha ou mais'], biomQualquer: ['HER2 positivo', 'HER2-low'] }),
+    PR_('Sacituzumabe govitecana', 'Mama', { int: ['Paliativa'], linha: ['2ª linha', '3ª linha ou mais'], biom: ['Triplo-negativo'] }),
+    PR_('Carboplatina + pemetrexede + pembrolizumabe', 'Pulmão', CT(2, { hist: ['Adenocarcinoma', 'Carcinoma de não pequenas células (sem outra especificação)', 'Carcinoma de grandes células'], int: ['Paliativa'], linha: ['1ª linha'] })),
+    PR_('Carboplatina + paclitaxel + pembrolizumabe', 'Pulmão', CT(2, { hist: ['Carcinoma epidermoide (escamoso)'], int: ['Paliativa'], linha: ['1ª linha'] })),
+    PR_('Carboplatina + pemetrexede', 'Pulmão', CT(2, { hist: ['Adenocarcinoma', 'Carcinoma de não pequenas células (sem outra especificação)'], int: ['Paliativa'] })),
+    PR_('Cisplatina + vinorelbina', 'Pulmão', CT(2, { hist: ['Adenocarcinoma', 'Carcinoma epidermoide (escamoso)', 'Carcinoma de não pequenas células (sem outra especificação)'], int: ['Adjuvante'] })),
+    PR_('Carboplatina + etoposídeo + imunoterapia', 'Pulmão', CT(2, { hist: ['Carcinoma de pequenas células'], int: ['Paliativa'], linha: ['1ª linha'] })),
+    PR_('Pembrolizumabe (monoterapia)', 'Pulmão', { int: ['Paliativa'], biom: ['PD-L1 ≥ 50%'] }),
+    PR_('Osimertinibe', 'Pulmão', { int: ['Paliativa', 'Adjuvante'], biom: ['EGFR mutado'] }),
+    PR_('Alectinibe', 'Pulmão', { int: ['Paliativa'], biom: ['ALK rearranjado'] }),
+    PR_('Docetaxel', 'Pulmão', CT(1, { int: ['Paliativa'], linha: ['2ª linha', '3ª linha ou mais'] })),
+    PR_('CAPOX (capecitabina + oxaliplatina)', 'Colorretal', CT(2, { int: ['Adjuvante', 'Paliativa'] })),
+    PR_('FOLFOX (5-FU + leucovorina + oxaliplatina)', 'Colorretal', CT(2, { int: ['Adjuvante', 'Paliativa'] })),
+    PR_('FOLFIRI (5-FU + leucovorina + irinotecano)', 'Colorretal', CT(2, { int: ['Paliativa'], linha: ['1ª linha', '2ª linha'] })),
+    PR_('FOLFOX ou FOLFIRI + cetuximabe / panitumumabe', 'Colorretal', CT(2, { int: ['Paliativa'], biom: ['RAS selvagem'] })),
+    PR_('FOLFOX ou FOLFIRI + bevacizumabe', 'Colorretal', CT(2, { int: ['Paliativa'] })),
+    PR_('Capecitabina (± bevacizumabe)', 'Colorretal', CT(1, { int: ['Adjuvante', 'Paliativa'] })),
+    PR_('LV5FU2 (5-FU + leucovorina)', 'Colorretal', CT(1, { int: ['Adjuvante', 'Paliativa'] })),
+    PR_('Pembrolizumabe (MSI-H / dMMR)', 'Colorretal', { int: ['Paliativa'], biom: ['MSI-H / dMMR'] }),
+    PR_('Trifluridina/tipiracil + bevacizumabe', 'Colorretal', CT(1, { int: ['Paliativa'], linha: ['3ª linha ou mais'] })),
+    PR_('FLOT perioperatório', 'Estômago', CT(3, { hist: ['Adenocarcinoma', 'Adenocarcinoma difuso / células em anel de sinete'], int: ['Curativa', 'Neoadjuvante'] })),
+    PR_('CAPOX ou FOLFOX + nivolumabe', 'Estômago', CT(2, { int: ['Paliativa'], linha: ['1ª linha'] })),
+    PR_('CAPOX ou FOLFOX + trastuzumabe', 'Estômago', CT(2, { int: ['Paliativa'], biom: ['HER2 positivo'] })),
+    PR_('Paclitaxel + ramucirumabe', 'Estômago', CT(1, { int: ['Paliativa'], linha: ['2ª linha'] })),
+    PR_('Carboplatina + paclitaxel com radioterapia (CROSS)', 'Esôfago', CT(2, { int: ['Neoadjuvante', 'Curativa'] })),
+    PR_('FOLFOX + nivolumabe', 'Esôfago', CT(2, { int: ['Paliativa'] })),
+    PR_('mFOLFIRINOX', 'Pâncreas', CT(3, { int: ['Adjuvante', 'Paliativa'] })),
+    PR_('Gencitabina + nab-paclitaxel', 'Pâncreas', CT(2, { int: ['Paliativa'] })),
+    PR_('Gencitabina + capecitabina', 'Pâncreas', CT(2, { int: ['Adjuvante'] })),
+    PR_('Gencitabina (monoterapia)', 'Pâncreas', CT(1, { int: ['Adjuvante', 'Paliativa'] })),
+    PR_('Atezolizumabe + bevacizumabe', 'Fígado e vias biliares', { hist: ['Carcinoma hepatocelular'], int: ['Paliativa'] }),
+    PR_('Lenvatinibe ou sorafenibe', 'Fígado e vias biliares', { hist: ['Carcinoma hepatocelular'], int: ['Paliativa'] }),
+    PR_('Cisplatina + gencitabina + durvalumabe', 'Fígado e vias biliares', CT(2, { hist: ['Colangiocarcinoma intra-hepático', 'Colangiocarcinoma extra-hepático', 'Carcinoma de vesícula biliar'], int: ['Paliativa'] })),
+    PR_('Bloqueio androgênico (ADT)', 'Próstata', { int: ['Curativa', 'Paliativa'] }),
+    PR_('ADT + abiraterona + prednisona', 'Próstata', { int: ['Paliativa'], biom: ['Sensível à castração'] }),
+    PR_('Enzalutamida', 'Próstata', { int: ['Paliativa'] }),
+    PR_('Docetaxel + prednisona', 'Próstata', CT(1, { int: ['Paliativa'] })),
+    PR_('Cabazitaxel', 'Próstata', CT(1, { int: ['Paliativa'], linha: ['2ª linha', '3ª linha ou mais'] })),
+    PR_('Cisplatina + gencitabina', 'Bexiga', CT(2, { int: ['Neoadjuvante', 'Paliativa'] })),
+    PR_('Carboplatina + gencitabina', 'Bexiga', CT(2, { int: ['Paliativa'] })),
+    PR_('Enfortumabe vedotina + pembrolizumabe', 'Bexiga', { int: ['Paliativa'], linha: ['1ª linha'] }),
+    PR_('Pembrolizumabe + axitinibe', 'Rim', { int: ['Paliativa'] }),
+    PR_('Nivolumabe + ipilimumabe', 'Rim', { int: ['Paliativa'] }),
+    PR_('Cabozantinibe', 'Rim', { int: ['Paliativa'] }),
+    PR_('Carboplatina + paclitaxel (± bevacizumabe)', 'Ovário', CT(2, { int: ['Adjuvante', 'Neoadjuvante', 'Paliativa'] })),
+    PR_('Olaparibe (manutenção)', 'Ovário', { int: ['Paliativa', 'Adjuvante'], biomQualquer: ['BRCA mutado', 'HRD positivo'] }),
+    PR_('Doxorrubicina lipossomal', 'Ovário', CT(1, { int: ['Paliativa'], linha: ['2ª linha', '3ª linha ou mais'] })),
+    PR_('Cisplatina semanal com radioterapia', 'Útero / colo do útero', CT(1, { int: ['Curativa'] })),
+    PR_('Carboplatina + paclitaxel (± pembrolizumabe)', 'Útero / colo do útero', CT(2, { int: ['Adjuvante', 'Paliativa'] })),
+    PR_('Cisplatina com radioterapia', 'Cabeça e pescoço', CT(1, { int: ['Curativa', 'Adjuvante'] })),
+    PR_('Cetuximabe com radioterapia', 'Cabeça e pescoço', { int: ['Curativa'] }),
+    PR_('Platina + 5-FU + pembrolizumabe', 'Cabeça e pescoço', CT(2, { int: ['Paliativa'], linha: ['1ª linha'] })),
+    PR_('Pembrolizumabe (monoterapia)', 'Cabeça e pescoço', { int: ['Paliativa'], biom: ['PD-L1 CPS ≥ 1'] }),
+    PR_('R-CHOP', 'Linfoma', CT(3, { hist: ['Linfoma difuso de grandes células B', 'Linfoma folicular'], int: ['Curativa'] })),
+    PR_('R-miniCHOP', 'Linfoma', CT(3, { hist: ['Linfoma difuso de grandes células B'], int: ['Curativa'] })),
+    PR_('Pola-R-CHP', 'Linfoma', CT(2, { hist: ['Linfoma difuso de grandes células B'], int: ['Curativa'] })),
+    PR_('ABVD', 'Linfoma', CT(4, { hist: ['Linfoma de Hodgkin'], int: ['Curativa'] })),
+    PR_('Bendamustina + rituximabe', 'Linfoma', CT(1, { hist: ['Linfoma folicular', 'Linfoma de células do manto', 'Linfoma de zona marginal'], int: ['Paliativa', 'Curativa'] })),
+    PR_('R-CVP', 'Linfoma', CT(2, { hist: ['Linfoma folicular', 'Linfoma de zona marginal'], int: ['Paliativa'] })),
+    PR_('Dara-VRd (daratumumabe + bortezomibe + lenalidomida + dexametasona)', 'Mieloma múltiplo', { int: ['Paliativa', 'Curativa'], linha: ['1ª linha'] }),
+    PR_('Dara-Rd (daratumumabe + lenalidomida + dexametasona)', 'Mieloma múltiplo', { int: ['Paliativa'], linha: ['1ª linha'] }),
+    PR_('VCd (bortezomibe + ciclofosfamida + dexametasona)', 'Mieloma múltiplo', CT(1, { int: ['Paliativa', 'Curativa'] })),
+    PR_('Rd (lenalidomida + dexametasona)', 'Mieloma múltiplo', { int: ['Paliativa'] }),
+    PR_('Azacitidina + venetoclax', 'Leucemia', CT(1, { hist: ['Leucemia mieloide aguda', 'Síndrome mielodisplásica'], int: ['Paliativa'] })),
+    PR_('Indução 7+3 (citarabina + antraciclina)', 'Leucemia', CT(2, { hist: ['Leucemia mieloide aguda'], int: ['Curativa'] })),
+    PR_('Inibidor de BTK (ibrutinibe / acalabrutinibe)', 'Leucemia', { hist: ['Leucemia linfocítica crônica'], int: ['Paliativa'] }),
+    PR_('Venetoclax + obinutuzumabe', 'Leucemia', { hist: ['Leucemia linfocítica crônica'], int: ['Paliativa'] }),
+    PR_('Imatinibe', 'Leucemia', { hist: ['Leucemia mieloide crônica'], int: ['Paliativa', 'Curativa'] }),
+    PR_('Nivolumabe ou pembrolizumabe', 'Melanoma / pele', { hist: ['Melanoma'], int: ['Adjuvante', 'Paliativa'] }),
+    PR_('Nivolumabe + ipilimumabe', 'Melanoma / pele', { hist: ['Melanoma'], int: ['Paliativa'] }),
+    PR_('Dabrafenibe + trametinibe', 'Melanoma / pele', { hist: ['Melanoma'], int: ['Adjuvante', 'Paliativa'], biom: ['BRAF V600 mutado'] }),
+    PR_('Temozolomida + radioterapia (Stupp)', 'Sistema nervoso central', CT(1, { hist: ['Glioblastoma, IDH-selvagem', 'Astrocitoma, IDH-mutado'], int: ['Curativa', 'Adjuvante'] })),
+    PR_('Temozolomida (monoterapia)', 'Sistema nervoso central', CT(1, { hist: ['Glioblastoma, IDH-selvagem'], int: ['Paliativa', 'Adjuvante'] })),
+    PR_('Radioterapia hipofracionada isolada', 'Sistema nervoso central', { int: ['Paliativa', 'Curativa'] }),
+    PR_('Carboplatina + paclitaxel', 'Primário desconhecido', CT(2, { int: ['Paliativa'] })),
+    PR_('Cuidados de suporte exclusivos (sem tratamento antineoplásico)', '*', {}),
+    PR_('Radioterapia exclusiva', '*', {}),
+    PR_('Cirurgia exclusiva', '*', {})
+  ];
+  function rotuloProt(p) { return p.n + ' · ' + p.v; }
+
+  function sitioOnco(nome) { for (var i = 0; i < SITIOS.length; i++) if (SITIOS[i].nome === nome) return SITIOS[i]; return null; }
+  function histDoSitio(s) { return s ? s.hist.map(function (h) { return typeof h === 'string' ? h : h[0]; }) : []; }
+  function sistemasPara(m1) {
+    var s = sitioOnco(m1.tumor_tipo);
+    if (!s) return Object.keys(SISTEMAS);
+    var h = null; s.hist.forEach(function (x) { if (typeof x !== 'string' && x[0] === m1.histologia) h = x[1]; });
+    return h || s.sis;
+  }
+  function chaveSistema(m1) {
+    var v = m1.estad_sistema; if (!v) return null;
+    for (var k in SISTEMAS) if (SISTEMAS[k].nome === v) return k;
+    return null;
+  }
+  function estadiosPara(m1) {
+    var k = chaveSistema(m1), s = sitioOnco(m1.tumor_tipo);
+    if (!k) return TNM_GERAL.slice();
+    var l = (s && s.est[k]) || SISTEMAS[k].estadios || (k === 'TNM8' || k === 'FIGO' ? TNM_GERAL : []);
+    // agrupamentos gerais (I a IV) continuam aceitos para registros antigos
+    if (k === 'TNM8' || k === 'FIGO') ['I', 'II', 'III', 'IV'].forEach(function (g) { if (l.indexOf(g) < 0) l = l.concat([g]); });
+    return l.slice();
+  }
+  function componentesPara(m1) {
+    var k = chaveSistema(m1); if (!k) return [];
+    var c = SISTEMAS[k].comps.slice();
+    if (k === 'TNM8' && m1.tumor_tipo === 'Próstata') c = c.concat([['PSA (ng/mL)', ['< 10', '10 a < 20', '≥ 20']], ['Grupo de grau ISUP', ['1', '2', '3', '4', '5']]]);
+    return c;
+  }
+  function protocoloCatalogo(v) { for (var i = 0; i < PROT_ONCO.length; i++) if (rotuloProt(PROT_ONCO[i]) === v) return PROT_ONCO[i]; return null; }
+  /** Protocolos do catálogo para o caso: compatíveis primeiro; os demais vêm com o motivo. */
+  function protocolosPara(m1) {
+    var bio = Array.isArray(m1.biomarcadores) ? m1.biomarcadores : [], sitio = m1.tumor_tipo, s = sitioOnco(sitio);
+    var hist = m1.histologia && histDoSitio(s).indexOf(m1.histologia) >= 0 ? m1.histologia : null;
+    return PROT_ONCO.filter(function (p) { return p.sitio === '*' || !s || p.sitio === sitio; }).map(function (p) {
+      var mot = [];
+      if (hist && p.hist && p.hist.indexOf(hist) < 0) mot.push('outra histologia');
+      if (m1.intencao && p.int && p.int.indexOf(m1.intencao) < 0) mot.push('intenção ' + p.int.join('/').toLowerCase());
+      if (m1.linha && p.linha && p.linha.indexOf(m1.linha) < 0 && m1.linha !== 'Não se aplica') mot.push(p.linha.join(' ou '));
+      (p.biom || []).forEach(function (b) { if (bio.indexOf(b) < 0) mot.push('exige ' + b); });
+      if (p.biomQualquer && !p.biomQualquer.some(function (b) { return bio.indexOf(b) >= 0; })) mot.push('exige ' + p.biomQualquer.join(' ou '));
+      return { v: rotuloProt(p), l: p.n, versao: p.v, ok: !mot.length, motivo: mot.join('; '), quimio: p.quimio };
+    }).sort(function (a, b) { return (b.ok ? 1 : 0) - (a.ok ? 1 : 0); });
+  }
+  /** Opções de cada campo dependente (sem "Outro — escrever", que a tela sempre acrescenta). */
+  function opcoesOnco(campo, m1) {
+    m1 = m1 || {};
+    var s = sitioOnco(m1.tumor_tipo);
+    switch (campo) {
+      case 'tumor_tipo': return SITIOS.map(function (x) { return { v: x.nome, l: x.nome, d: x.cid }; });
+      case 'histologia': return (s && s.hist.length ? histDoSitio(s) : HIST_GERAL).map(function (h) { return { v: h, l: h }; }).concat([{ v: 'Aguardando laudo', l: 'Aguardando laudo' }]);
+      case 'estad_sistema': return sistemasPara(m1).map(function (k) { return { v: SISTEMAS[k].nome, l: SISTEMAS[k].nome }; });
+      case 'estagio': return estadiosPara(m1).map(function (e) { return { v: e, l: e }; }).concat([{ v: 'Ainda não definido', l: 'Ainda não definido' }]);
+      case 'biomarcadores': return (s ? s.biom : []).map(function (b) { return { v: b, l: b }; });
+      case 'esquema': return protocolosPara(m1);
+    }
+    return [];
+  }
+  function todasOpcoes(campo) {
+    var v = {};
+    if (campo === 'histologia') HIST_GERAL.forEach(function (h) { v[h] = 1; });
+    if (campo === 'estagio') { Object.keys(SISTEMAS).forEach(function (k) { (SISTEMAS[k].estadios || []).forEach(function (e) { v[e] = 1; }); }); SITIOS.forEach(function (s) { Object.keys(s.est).forEach(function (k) { s.est[k].forEach(function (e) { v[e] = 1; }); }); }); TNM_GERAL.forEach(function (e) { v[e] = 1; }); }
+    if (campo === 'estad_sistema') Object.keys(SISTEMAS).forEach(function (k) { v[SISTEMAS[k].nome] = 1; });
+    if (campo === 'esquema') PROT_ONCO.forEach(function (p) { v[rotuloProt(p)] = 1; });
+    if (campo === 'biomarcadores') SITIOS.forEach(function (s) { s.biom.forEach(function (b) { v[b] = 1; }); });
+    return v;
+  }
+  /** Escolhas feitas no catálogo que deixaram de valer para o sítio/histologia atuais. Texto escrito à mão não é julgado. */
+  function incompatOnco(m1) {
+    m1 = m1 || {}; var out = [];
+    if (!m1.tumor_tipo) return out;
+    var nomes = { histologia: 'Tipo histológico', estad_sistema: 'Sistema de estadiamento', estagio: 'Estádio', esquema: 'Protocolo', biomarcadores: 'Biomarcadores' };
+    ['histologia', 'estad_sistema', 'estagio', 'esquema'].forEach(function (c) {
+      var v = m1[c]; if (!has(v)) return;
+      if (!todasOpcoes(c)[v]) return; // escrito à mão
+      var ok = opcoesOnco(c, m1).some(function (o) { return o.v === v; });
+      if (!ok) out.push({ campo: c, nome: nomes[c], valor: v });
+    });
+    if (Array.isArray(m1.biomarcadores)) {
+      var vb = todasOpcoes('biomarcadores'), ok = opcoesOnco('biomarcadores', m1).map(function (o) { return o.v; });
+      m1.biomarcadores.forEach(function (b) { if (vb[b] && ok.indexOf(b) < 0) out.push({ campo: 'biomarcadores', nome: nomes.biomarcadores, valor: b }); });
+    }
+    var k = chaveSistema(m1), comp = m1.estad_comp || {};
+    if (k) { var cs = componentesPara(m1).map(function (c) { return c[0]; }); Object.keys(comp).forEach(function (c) { if (cs.indexOf(c) < 0 && has(comp[c])) out.push({ campo: 'estad_comp', nome: 'Componente ' + c, valor: comp[c] }); }); }
+    return out;
+  }
+  function assinaturaIncompat(l) { return l.map(function (x) { return x.campo + '=' + x.valor; }).join('|'); }
+  /** Sugestão de estádio quando há regra de agrupamento validada e dados suficientes. */
+  function estagioSugerido(m1) {
+    var k = chaveSistema(m1), c = m1.estad_comp || {}, l = estadiosPara(m1);
+    if (k === 'TNM8' && /^cM1/.test(c.cM || '')) { var iv = l.filter(function (e) { return /^IV/.test(e); }); var esp = iv.filter(function (e) { return e !== 'IV'; }); if (iv.length === 1) return iv[0]; if (!esp.length && iv.indexOf('IV') >= 0) return 'IV'; return null; }
+    if (k === 'RISS') {
+      var b2 = c['β2-microglobulina'], al = c['Albumina'], ldh = c['LDH'], ci = c['Citogenética de alto risco — del(17p), t(4;14) ou t(14;16)'];
+      if (!b2 || !al || !ldh || !ci || ci === 'Não realizada') return null;
+      var iss = b2 === '≥ 5,5 mg/L' ? 3 : (b2 === '< 3,5 mg/L' && al === '≥ 3,5 g/dL' ? 1 : 2);
+      if (iss === 1 && ci === 'Não' && ldh === 'Normal') return 'R-ISS I';
+      if (iss === 3 && (ci === 'Sim' || ldh === 'Acima do normal')) return 'R-ISS III';
+      return 'R-ISS II';
+    }
+    return null;
+  }
+  /** Doença metastática pelo estádio, pelo componente M ou pelos locais de metástase (para o Charlson). null = não dá para saber. */
+  function metastatico(m1) {
+    var c = m1.estad_comp || {}, k = chaveSistema(m1), e = String(m1.estagio || '');
+    if (/^cM1/.test(c.cM || '')) return true;
+    if (Array.isArray(m1.metast_sitios) && m1.metast_sitios.length) return true;
+    if (!k || k === 'TNM8' || k === 'FIGO') { if (/^IV/.test(e)) return true; if (/^(0|I|II|III)(?!V)/.test(e)) return false; }
+    if (/^cM0/.test(c.cM || '')) return false;
+    return null;
+  }
+
   // CID-10 — comorbidades frequentes no idoso (sugestões de preenchimento da lista estruturada).
   var CID_COMORB = [['I10', 'Hipertensão arterial sistêmica'], ['E11', 'Diabetes mellitus tipo 2'], ['E10', 'Diabetes mellitus tipo 1'], ['E78', 'Dislipidemia'], ['E66', 'Obesidade'],
     ['E03', 'Hipotireoidismo'], ['E05', 'Hipertireoidismo'], ['I50', 'Insuficiência cardíaca'], ['I25', 'Doença isquêmica crônica do coração'], ['I21', 'Infarto agudo do miocárdio'],
@@ -793,23 +1097,28 @@ var Engine = (function () {
         { titulo: 'Dados do paciente', info: 'Nome, prontuário, nascimento e sexo vêm do cadastro. A idade é calculada automaticamente.', campos: [
           num('escolaridade', 'Escolaridade', 'anos', 0, 30, 1, { req: 1, help: 'Ajusta pontos de corte de MEEM e MoCA.' })] },
         { titulo: 'Tumor e tratamento', campos: [
-          sel('tumor_tipo', 'Tipo de tumor', opts(TUMORES), { req: 1 }),
+          { id: 'tumor_tipo', l: 'Local do tumor primário', t: 'escolha', esc: 'tumor_tipo', req: 1, help: 'Busque pelo nome. Use "Primário desconhecido", "Em investigação" ou "Outro — escrever" quando for o caso.' },
           txt('tumor_outro', 'Especifique o tumor', { show: { f: 'tumor_tipo', eq: 'Outro' } }),
-          txt('cid_tumor', 'CID-10 do tumor', { auto: 'cid_tumor', sug: CID_ONCO.map(function (c) { return c[0] + ' — ' + c[1]; }), ph: 'Digite o código ou o nome (ex.: C50 ou mama)', help: 'Sugerido pelo tipo de tumor. Para detalhar (ex.: C50.4), edite o código.' }),
-          sel('histologia', 'Histologia', opts(HISTOLOGIAS), { auto: 'histologia' }),
-          rad('tumor_gigu', 'Tumor do trato gastrointestinal ou geniturinário?', YN, { req: 1, auto: 'tumor_gigu', help: 'Entra no CARG. Confirme mesmo quando sugerido pelo tipo de tumor.' }),
-          rad('tnm_t', 'Estadiamento — T', opts(['TX', 'T0', 'Tis', 'T1', 'T2', 'T3', 'T4', 'Não se aplica'])),
-          rad('tnm_n', 'Estadiamento — N', opts(['NX', 'N0', 'N1', 'N2', 'N3', 'Não se aplica'])),
-          rad('tnm_m', 'Estadiamento — M', opts(['M0', 'M1', 'MX', 'Não se aplica'])),
-          rad('estagio', 'Estágio', opts(['I', 'II', 'III', 'IV', 'Não estadiado / não se aplica']), { req: 1, auto: 'estagio', help: 'M1 sugere estágio IV. Nos demais casos, escolha pela tabela TNM do tumor.' }),
-          { id: 'metast_sitios', l: 'Locais de metástase', t: 'multi', o: opts(METAST_SITIOS), show: { f: 'estagio', eq: 'IV' } },
-          rad('intencao', 'Intenção do tratamento', opts(['Curativa', 'Adjuvante', 'Paliativa']), { req: 1 }),
-          txt('esquema', 'Tratamento proposto (esquema)', { req: 1, ph: 'Ex.: FOLFOX, carboplatina + paclitaxel', sug: ESQUEMAS }),
-          num('num_drogas', 'Número de drogas do esquema', '', 0, 10, 1, { req: 1, auto: 'num_drogas', help: 'Contado a partir do esquema (ex.: FOLFOX = 2). Mais de 1 droga entra no CARG.' }),
+          txt('cid_tumor', 'CID-10 do tumor', { auto: 'cid_tumor', sug: CID_ONCO.map(function (c) { return c[0] + ' — ' + c[1]; }), ph: 'Digite o código ou o nome (ex.: C50 ou mama)', help: 'Sugerido pelo local. Para detalhar (ex.: C50.4), edite o código.' }),
+          { id: 'histologia', l: 'Tipo histológico', t: 'escolha', esc: 'histologia', auto: 'histologia', help: 'As opções seguem o local escolhido. A consulta pode continuar com "Aguardando laudo".' },
+          { id: 'biomarcadores', l: 'Biomarcadores', t: 'chips', esc: 'biomarcadores', help: 'Usados para filtrar os protocolos que exigem biomarcador.' },
+          rad('tumor_gigu', 'Tumor do trato gastrointestinal ou geniturinário?', YN, { req: 1, auto: 'tumor_gigu', help: 'Entra no CARG. Confirme mesmo quando sugerido pelo local.' }),
+          { id: 'estad_sistema', l: 'Sistema de estadiamento', t: 'escolha', esc: 'estad_sistema', auto: 'estad_sistema', help: 'Carregado conforme o local e, quando pertinente, a histologia.' },
+          { id: 'estad_comp', l: 'Componentes do estadiamento', t: 'estcomp' },
+          { id: 'estagio', l: 'Estádio clínico', t: 'escolha', esc: 'estagio', req: 1, auto: 'estagio', help: 'Só aparecem estádios válidos para o sistema. Use "Ainda não definido" se o estadiamento não terminou.' },
+          dt('estagio_data', 'Data do estadiamento'),
+          { id: 'metast_sitios', l: 'Locais de metástase (se houver)', t: 'multi', o: opts(METAST_SITIOS), outro: 1 },
+          rad('intencao', 'Intenção do tratamento', opts(['Curativa', 'Neoadjuvante', 'Adjuvante', 'Paliativa']), { req: 1, outro: 1 }),
+          rad('linha', 'Linha de tratamento', opts(['1ª linha', '2ª linha', '3ª linha ou mais', 'Não se aplica']), { outro: 1 }),
+          { id: 'trat_anterior', l: 'Tratamento oncológico anterior', t: 'multi', o: opts(['Nenhum', 'Cirurgia', 'Radioterapia', 'Quimioterapia', 'Hormonioterapia', 'Imunoterapia', 'Terapia-alvo']), outro: 1 },
+          { id: 'esquema', l: 'Protocolo oncológico terapêutico', t: 'escolha', esc: 'esquema', req: 1, help: 'Catálogo do serviço filtrado por local, histologia, intenção, linha e biomarcadores. A escolha é do profissional.' },
+          rad('via', 'Via de administração', opts(['Intravenosa', 'Oral', 'Subcutânea', 'Intravenosa + oral', 'Não se aplica']), { outro: 1 }),
+          num('num_drogas', 'Número de drogas quimioterápicas do protocolo', '', 0, 10, 1, { req: 1, auto: 'num_drogas', help: 'Vem do protocolo escolhido (quimioterápicos citotóxicos). Mais de 1 entra no CARG.' }),
           rad('dose', 'Dose', [{ v: 'padrao', l: 'Dose padrão' }, { v: 'reduzida', l: 'Dose reduzida' }], { req: 1 })] },
         { titulo: 'Acompanhamento', campos: [
           rad('acompanhante', 'Acompanhante presente na consulta?', YN),
-          txt('cuidador_principal', 'Cuidador principal', { req: 1, ph: 'Nome e vínculo, ou "sem cuidador"' })] },
+          rad('acomp_vinculo', 'Vínculo do acompanhante', opts(VINCULOS), { show: { f: 'acompanhante', eq: 'sim' }, outro: 1 }),
+          txt('cuidador_principal', 'Cuidador principal', { req: 1, ph: 'Nome e vínculo, ou "sem cuidador"', sug: ['Sem cuidador'] })] },
         { titulo: 'Antropometria', campos: [
           num('peso', 'Peso', 'kg', 20, 250, 0.1, { req: 1 }), num('altura', 'Altura', 'm', 1, 2.3, 0.01, { req: 1 })] },
         { titulo: 'Exames laboratoriais', info: 'Registre a data de cada exame. Valores anteriores só são reutilizados após confirmação.', campos: [
@@ -821,7 +1130,9 @@ var Engine = (function () {
     { id: 2, key: 'm2', titulo: 'Triagem', curto: 'Triagem (G8)', icon: 'filter', dominio: 'triagem', autorrelato: true, especialidade: 'Enfermagem',
       secoes: [
         { titulo: 'Instrumento de triagem', campos: [
-          rad('triagem_instr', 'Instrumento', [{ v: 'G8', l: 'G8' }, { v: 'VES13', l: 'VES-13' }, { v: 'IVCF20', l: 'IVCF-20' }], { req: 1, def: 'G8' })] },
+          rad('triagem_instr', 'Instrumento', [{ v: 'G8', l: 'G8' }, { v: 'MG8', l: 'mG8 (6 itens)' }, { v: 'VES13', l: 'VES-13' }, { v: 'IVCF20', l: 'IVCF-20' }], { req: 1, def: 'G8' })] },
+        { titulo: 'mG8 — G8 modificado (6 itens)', show: { f: 'triagem_instr', eq: 'MG8' }, campos: [],
+          bloqueado: 'Versão de 6 itens (Martinez-Tapia et al., Oncologist 2016), escore 0 a 35, triagem alterada com ≥ 6. A pontuação de cada item está na tabela original e precisa ser conferida pela equipe antes de entrar no app. Até lá, use o G8.' },
         { titulo: 'G8', instrumento: 'G8', show: { f: 'triagem_instr', eq: 'G8' }, campos: [
           rad('g8_idade', '1. Idade', [{ v: 'a', l: '> 85 anos', p: 0 }, { v: 'b', l: '80 a 85 anos', p: 1 }, { v: 'c', l: '< 80 anos', p: 2 }], { req: 1, auto: 'g8_idade' }),
           rad('g8_ingestao', '2. Redução da ingestão alimentar nos últimos 3 meses', [{ v: 'a', l: 'Grave', p: 0 }, { v: 'b', l: 'Moderada', p: 1 }, { v: 'c', l: 'Sem redução', p: 2 }], { req: 1 }),
@@ -853,13 +1164,13 @@ var Engine = (function () {
     { id: 5, key: 'm5', titulo: 'Quedas, mobilidade e desempenho físico', curto: 'Mobilidade', icon: 'walk', dominio: 'mobilidade', especialidade: 'Fisioterapia',
       secoes: [
         { titulo: 'Quedas e mobilidade', campos: [
-          num('quedas', 'Número de quedas nos últimos 6 meses', '', 0, 50, 1, { req: 1, help: '≥ 1 gera alerta e entra no CARG.' }),
+          num('quedas', 'Número de quedas nos últimos 6 meses', '', 0, 50, 1, { req: 1, help: 'Período fixo de 6 meses (o do CARG). ≥ 1 gera alerta e entra no CARG.' }),
           rad('medo_cair', 'Medo de cair', YN), rad('auxilio_marcha', 'Usa auxílio de marcha', YN),
           sel('auxilio_tipo', 'Tipo de auxílio', opts(['Bengala', 'Muleta', 'Andador', 'Cadeira de rodas', 'Outro']), { show: { f: 'auxilio_marcha', eq: 'sim' } }),
-          rad('dif_quarteirao', 'Dificuldade para caminhar mais de 1 quarteirão', YN, { req: 1, help: 'Entra no CARG.' }),
-          rad('reducao_social', 'Redução de atividade social por motivo de saúde', YN, { req: 1, help: 'Entra no CARG.' })] },
+          rad('dif_quarteirao', 'A saúde limita para caminhar 1 quarteirão?', [{ v: 'muito', l: 'Limita muito' }, { v: 'sim', l: 'Limita um pouco' }, { v: 'nao', l: 'Não limita' }], { req: 1, help: 'Entra no CARG e no índice de Lee.' }),
+          rad('reducao_social', 'Nas últimas 4 semanas, problemas de saúde física ou emocional atrapalharam suas atividades sociais?', [{ v: 'todo', l: 'Todo o tempo' }, { v: 'maior', l: 'A maior parte do tempo' }, { v: 'sim', l: 'Parte do tempo' }, { v: 'pouco', l: 'Pouco tempo' }, { v: 'nao', l: 'Nunca' }], { req: 1, help: 'Entra no CARG (todo, maior parte ou parte do tempo = 1 ponto).' })] },
         { titulo: 'Desempenho físico', campos: [
-          num('tug', 'Timed Up and Go', 's', 3, 180, 0.1), num('marcha', 'Velocidade de marcha em 4 m', 'm/s', 0.05, 3, 0.01),
+          num('tug', 'Timed Up and Go', 's', 3, 180, 0.1, { crono: 1, help: 'Digite ou use o cronômetro. ≥ 12 s sinaliza risco de quedas (CDC/STEADI).' }), num('marcha', 'Velocidade de marcha em 4 m', 'm/s', 0.05, 3, 0.01),
           num('sppb', 'SPPB (escore total)', '0–12', 0, 12, 1), num('preensao', 'Força de preensão (melhor de 3)', 'kg', 0, 100, 0.1),
           num('fadiga', 'Fadiga', '0–10', 0, 10, 1)] }
       ] },
@@ -939,7 +1250,7 @@ var Engine = (function () {
         { titulo: 'Síndromes geriátricas', lote: 'Restantes = Não', campos: [
           rad('delirium', 'Delirium prévio', YN, { nl: 'nao', auto: 'delirium' }), rad('incont_urin', 'Incontinência urinária', YN, { nl: 'nao' }), rad('incont_fecal', 'Incontinência fecal', YN, { nl: 'nao' }),
           rad('def_visual', 'Déficit visual', YN, { nl: 'nao', auto: 'def_visual' }),
-          rad('audicao', 'Audição (entra no CARG)', [{ v: 'excelente', l: 'Excelente' }, { v: 'boa', l: 'Boa' }, { v: 'regular', l: 'Regular' }, { v: 'ruim', l: 'Ruim' }, { v: 'surdez', l: 'Surdez' }], { req: 1 }),
+          rad('audicao', 'Audição, com aparelho se usar (entra no CARG)', [{ v: 'excelente', l: 'Excelente' }, { v: 'boa', l: 'Boa' }, { v: 'regular', l: 'Regular' }, { v: 'ruim', l: 'Ruim' }, { v: 'surdez', l: 'Surdez' }], { req: 1 }),
           num('dor', 'Dor (escala numérica)', '0–10', 0, 10, 1, { req: 1 }),
           rad('insonia', 'Insônia', YN, { nl: 'nao' }), rad('constipacao', 'Constipação', YN, { nl: 'nao' }), rad('tontura', 'Tontura', YN, { nl: 'nao' }), rad('ulcera', 'Úlcera por pressão', YN, { nl: 'nao' }),
           rad('osteoporose', 'Osteoporose / fraturas', YN, { nl: 'nao' }), rad('sangramento', 'Risco de sangramento', YN, { nl: 'nao' })] },
@@ -985,7 +1296,8 @@ var Engine = (function () {
           area('decisao_just', 'Justificativa e discussão'), txt('decisao_resp', 'Profissional responsável pela decisão')] }
       ] },
     { id: 16, key: 'm16', titulo: 'Resultados e plano de intervenções', curto: 'Resultados', icon: 'clipboard', dominio: 'resultados', especialidade: 'Equipe multiprofissional',
-      secoes: [{ titulo: 'Painel de resultados', campos: [{ id: 'painel', l: 'Painel', t: 'resultado' }] }] }
+      secoes: [{ titulo: 'Painel de resultados', campos: [{ id: 'painel', l: 'Painel', t: 'resultado' }] },
+        { titulo: 'Plano da equipe', campos: [{ id: 'plano_acoes', l: 'Ações combinadas (sugeridas pela ficha ou adicionadas)', t: 'chips', esc: 'acoes' }, { id: 'plano_ficha', l: 'Plano da equipe (texto livre para a narrativa)', t: 'area' }] }] }
   ];
 
   /* ------------------------------ DOMÍNIOS ------------------------------ */
@@ -1020,6 +1332,21 @@ var Engine = (function () {
     return a;
   }
 
+  /** Clearance de creatinina pelo método da calculadora oficial do CARG (mycarg.org): Jelliffe ajustado pela área corporal
+      calculada com o peso ideal (DuBois). Peso ideal = 50 (H) ou 45,5 (M) + 2,3 × (altura em polegadas − 60). */
+  function clcrJelliffe(idade, sexo, alturaM, cr) {
+    if (idade === null || idade === undefined || !cr || !alturaM || (sexo !== 'M' && sexo !== 'F')) return null;
+    var hcm = alturaM * 100, hin = hcm / 2.54, ibw = (sexo === 'M' ? 50 : 45.5) + 2.3 * (hin - 60);
+    if (ibw <= 0) return null;
+    var bsa = Math.pow(ibw, 0.425) * Math.pow(hcm, 0.725) * 0.007184;
+    return Math.round((98 - 0.8 * (idade - 20)) * (sexo === 'F' ? 0.9 : 1) * (bsa / 1.73) / cr);
+  }
+  var CARG_MODELO = 'CARG — calculadora oficial (mycarg.org, atualizada em 04/02/2026); clearance por Jelliffe com área corporal pelo peso ideal';
+  /** Faixa e risco estimado de toxicidade grau 3–5 (modelo logístico da calculadora oficial). */
+  function cargRisco(e) {
+    if (e === null || e === undefined) return null;
+    return { faixa: e <= 5 ? 'baixo' : e <= 9 ? 'intermediário' : 'alto', pct: Math.round(100 / (1 + Math.pow(2.718, -(-2.055 + 0.3002 * e)))), modelo: CARG_MODELO };
+  }
   /** Variáveis derivadas (idade, IMC, ClCr Cockcroft-Gault, % perda de peso, nº de medicamentos). */
   function derivados(dados, pac, ref) {
     var m1 = M(dados, 'm1'), m10 = M(dados, 'm10'), m7 = M(dados, 'm7');
@@ -1035,7 +1362,7 @@ var Engine = (function () {
     var p3 = n(m10.peso_3m), p6 = n(m10.peso_6m);
     var meds = (m7.meds || []).filter(function (x) { return x && String(x.nome || '').trim(); });
     return {
-      idade: idade, imc: imc, clcr: clcr, sexo: pac ? pac.sexo : null,
+      idade: idade, imc: imc, clcr: clcr, clcrJ: clcrJelliffe(idade, pac && pac.sexo, alt, cr), sexo: pac ? pac.sexo : null,
       perda3: peso && p3 ? r1((p3 - peso) / p3 * 100) : null,
       perda6: peso && p6 ? r1((p6 - peso) / p6 * 100) : null,
       nMeds: m7.meds ? meds.length : null,
@@ -1056,12 +1383,13 @@ var Engine = (function () {
     function soNao(v) { return v === 'nao' ? 'nao' : null; }
     var cg;
     switch (campoAuto) {
-      case 'num_drogas': cg = contarDrogas(m1.esquema); return cg === null ? null : String(cg);
+      case 'num_drogas': var pc = protocoloCatalogo(m1.esquema); if (pc) return String(pc.drogas); cg = contarDrogas(m1.esquema); return cg === null ? null : String(cg);
       case 'drogas_b': cg = contarDrogas(m13.esquema_b); return cg === null ? null : String(cg);
       case 'tumor_gigu': return !t || t === 'Outro' ? null : (SUGESTAO_GIGU[t] ? 'sim' : 'nao');
-      case 'cid_tumor': if (!CID_TUMOR[t]) return null; for (var i = 0; i < CID_ONCO.length; i++) if (CID_ONCO[i][0] === CID_TUMOR[t]) return CID_ONCO[i][0] + ' — ' + CID_ONCO[i][1]; return null;
-      case 'histologia': return HISTO_TUMOR[t] || null;
-      case 'estagio': return m1.tnm_m === 'M1' ? 'IV' : null;
+      case 'estad_sistema': var sl = sistemasPara(m1); return sitioOnco(t) && sl.length ? SISTEMAS[sl[0]].nome : null;
+      case 'cid_tumor': var so = sitioOnco(t); if (so && so.cid && !CID_TUMOR[t]) { for (var j = 0; j < CID_ONCO.length; j++) if (CID_ONCO[j][0] === so.cid) return so.cid + ' — ' + CID_ONCO[j][1]; return so.cid; } if (!CID_TUMOR[t]) return null; for (var i = 0; i < CID_ONCO.length; i++) if (CID_ONCO[i][0] === CID_TUMOR[t]) return CID_ONCO[i][0] + ' — ' + CID_ONCO[i][1]; return null;
+      case 'histologia': return HISTO_TUMOR[t] && histDoSitio(sitioOnco(t)).indexOf(HISTO_TUMOR[t]) >= 0 ? HISTO_TUMOR[t] : null;
+      case 'estagio': return estagioSugerido(m1);
       case 'ch_icc': return yn(m6.cm_ic);
       case 'ch_dpoc': return yn(m6.cm_dpoc);
       case 'ch_avc': return yn(m6.cm_avc);
@@ -1069,8 +1397,8 @@ var Engine = (function () {
       case 'ch_dm_lesao': return soNao(m6.cm_dm);
       case 'ch_renal': return soNao(m6.cm_renal);
       case 'ch_hep_leve': case 'ch_hep_grave': return soNao(m6.cm_hepat);
-      case 'ch_metast': if (!t) return null; if (hem) return 'nao'; return estOk ? (est === 'IV' ? 'sim' : 'nao') : null;
-      case 'ch_tumor': if (!t) return null; if (hem) return 'nao'; return estOk ? (est === 'IV' ? 'nao' : 'sim') : null;
+      case 'ch_metast': if (!t) return null; if (hem) return 'nao'; var mt = metastatico(m1); return mt === null ? null : (mt ? 'sim' : 'nao');
+      case 'ch_tumor': if (!t) return null; if (hem) return 'nao'; var mt2 = metastatico(m1); return mt2 === null ? null : (mt2 ? 'nao' : 'sim');
       case 'ch_leucemia': return t ? (t === 'Leucemia' ? 'sim' : 'nao') : null;
       case 'ch_linfoma': return t ? (t === 'Linfoma' ? 'sim' : (t === 'Mieloma múltiplo' ? null : 'nao')) : null;
       case 'iv_banho': return m3.katz_banho === 'dep' ? 'sim' : m3.katz_banho === 'ind' ? 'nao' : null;
@@ -1117,16 +1445,19 @@ var Engine = (function () {
       { id: 'dose', l: 'Dose padrão de quimioterapia', p: 2, val: v(dose === 'padrao', has(dose)), origem: has(ov.dose) ? 'Simulação (cenário modificado)' : 'Módulo 1 — tratamento', mod: has(ov.dose) ? 13 : 1, trat: true },
       { id: 'poli', l: 'Mais de 1 droga', p: 2, val: v(drogas > 1, drogas !== null), origem: has(ov.drogas) ? 'Simulação (cenário modificado)' : 'Módulo 1 — tratamento', mod: has(ov.drogas) ? 13 : 1, trat: true },
       { id: 'hb', l: 'Hemoglobina < 11 g/dL (homens) ou < 10 g/dL (mulheres)', p: 3, val: v(sexo === 'M' ? hb < 11 : hb < 10, hb !== null && (sexo === 'M' || sexo === 'F')), origem: 'Módulo 1 — exames', mod: 1 },
-      { id: 'clcr', l: 'Clearance de creatinina < 34 mL/min', p: 3, val: v(der.clcr < 34, der.clcr !== null), origem: 'Calculado (Cockcroft-Gault)', mod: 1 },
+      { id: 'clcr', l: 'Clearance de creatinina < 34 mL/min (Jelliffe)', p: 3, val: v(der.clcrJ < 34, der.clcrJ !== null && der.clcrJ !== undefined), origem: 'Calculado (Jelliffe, como na calculadora oficial; exige idade, sexo, altura e creatinina)', mod: 1 },
       { id: 'audicao', l: 'Audição regular, ruim ou surdez', p: 2, val: v(['regular', 'ruim', 'surdez'].indexOf(m12.audicao) >= 0, has(m12.audicao)), origem: 'Módulo 12 — audição', mod: 12 },
       { id: 'queda', l: '≥ 1 queda nos últimos 6 meses', p: 3, val: v(n(m5.quedas) >= 1, n(m5.quedas) !== null), origem: 'Módulo 5 — quedas', mod: 5 },
       { id: 'med', l: 'Precisa de ajuda para tomar medicamentos', p: 1, val: v(n(m4.law_med) < 3, n(m4.law_med) !== null), origem: 'Módulo 4 — Lawton (medicamentos)', mod: 4 },
-      { id: 'andar', l: 'Limitação para andar mais de 1 quarteirão', p: 2, val: v(m5.dif_quarteirao === 'sim', has(m5.dif_quarteirao)), origem: 'Módulo 5 — mobilidade', mod: 5 },
-      { id: 'social', l: 'Atividade social reduzida por saúde', p: 1, val: v(m5.reducao_social === 'sim', has(m5.reducao_social)), origem: 'Módulo 5 — atividade social', mod: 5 }
+      { id: 'andar', l: 'Limitação para andar mais de 1 quarteirão', p: 2, val: v(m5.dif_quarteirao === 'sim' || m5.dif_quarteirao === 'muito', has(m5.dif_quarteirao)), origem: 'Módulo 5 — mobilidade', mod: 5 },
+      { id: 'social', l: 'Atividade social reduzida por saúde', p: 1, val: v(['todo', 'maior', 'sim'].indexOf(m5.reducao_social) >= 0, has(m5.reducao_social)), origem: 'Módulo 5 — atividade social', mod: 5 }
     ];
     var soma = 0, falt = [];
     itens.forEach(function (i) { if (i.val === null) falt.push(i.id); else if (i.val) soma += i.p; });
-    return { escore: falt.length ? null : soma, parcial: soma, completo: !falt.length, faltantes: falt, itens: itens };
+    var rk = falt.length ? null : cargRisco(soma);
+    return { escore: falt.length ? null : soma, parcial: soma, completo: !falt.length, faltantes: falt, itens: itens,
+      vars: rk ? { faixa: rk.faixa, riscoPct: rk.pct, clcrJelliffe: der.clcrJ } : { clcrJelliffe: der.clcrJ }, modelo: CARG_MODELO,
+      texto: rk ? 'CARG ' + soma + '/23 — risco ' + rk.faixa + ' (≈ ' + rk.pct + '% de toxicidade grau 3–5)' : 'CARG parcial ' + soma + ' — faltam ' + itens.filter(function (i) { return i.val === null; }).map(function (i) { return i.l; }).join('; ') };
   }
 
   /** Índice de Lee (Lee SJ et al., JAMA 2006) — mortalidade em 4 anos, reaproveitando dados já registrados. */
@@ -1140,7 +1471,7 @@ var Engine = (function () {
       ['Insuficiência cardíaca (módulo 6)', yn2(m6.cm_ic, 2)], ['IMC < 25', der.imc === null ? null : (der.imc < 25 ? 1 : 0)],
       ['Fumante atual', yn2(m14.lee_tabaco, 2)], ['Dificuldade para tomar banho (Katz)', has(m3.katz_banho) ? (m3.katz_banho === 'dep' ? 2 : 0) : null],
       ['Dificuldade para lidar com dinheiro (Lawton)', n(m4.law_fin) === null ? null : (n(m4.law_fin) < 3 ? 1 : 0)],
-      ['Dificuldade para caminhar quarteirões (módulo 5)', yn2(m5.dif_quarteirao, 2)], ['Dificuldade para empurrar/puxar objetos grandes', yn2(m14.lee_empurrar, 1)]];
+      ['Dificuldade para caminhar quarteirões (módulo 5)', has(m5.dif_quarteirao) ? (m5.dif_quarteirao === 'nao' ? 0 : 2) : null], ['Dificuldade para empurrar/puxar objetos grandes', yn2(m14.lee_empurrar, 1)]];
     var t = 0, falt = [], det = [];
     itens.forEach(function (x) { if (x[1] === null) falt.push(x[0]); else { t += x[1]; if (x[1]) det.push(x[0] + ' (+' + x[1] + ')'); } });
     var risco = t >= 14 ? '≈ 64%' : t >= 10 ? '≈ 42%' : t >= 6 ? '≈ 15%' : '≈ 4%';
@@ -1460,6 +1791,7 @@ var Engine = (function () {
         if (!has(md[c.id]) && !(c.def && c.t === 'radio' && false)) out.push({ id: c.id, l: c.l });
       });
     });
+    if (m.key === 'm1') { var inc = incompatOnco(md); if (inc.length && md._revisado !== assinaturaIncompat(inc)) out.push({ id: '_revisar', l: 'Revisar escolhas incompatíveis com o local/histologia: ' + inc.map(function (x) { return x.nome; }).join(', ') }); }
     return out;
   }
   function respondidos(modKey, md) {
@@ -1534,7 +1866,7 @@ var Engine = (function () {
   function clone(o) { return o === undefined ? undefined : JSON.parse(JSON.stringify(o)); }
 
   return {
-    MODULOS: MODULOS, DOMINIOS: DOMINIOS, OPS: OPS, SUGESTAO_GIGU: SUGESTAO_GIGU, CID_COMORB: CID_COMORB, COMORB_CID: COMORB_CID, COMORB_ESPEC: COMORB_ESPEC, contarDrogas: contarDrogas, LAWTON_ITENS: LAWTON_ITENS, KATZ_ITENS: KATZ_ITENS,
+    MODULOS: MODULOS, DOMINIOS: DOMINIOS, OPS: OPS, SUGESTAO_GIGU: SUGESTAO_GIGU, OUTRO: OUTRO, CATALOGO_VERSAO: CATALOGO_VERSAO, opcoesOnco: opcoesOnco, componentesPara: componentesPara, incompatOnco: incompatOnco, assinaturaIncompat: assinaturaIncompat, estagioSugerido: estagioSugerido, protocoloCatalogo: protocoloCatalogo, sitioOnco: sitioOnco, metastatico: metastatico, clcrJelliffe: clcrJelliffe, cargRisco: cargRisco, CID_COMORB: CID_COMORB, COMORB_CID: COMORB_CID, COMORB_ESPEC: COMORB_ESPEC, contarDrogas: contarDrogas, LAWTON_ITENS: LAWTON_ITENS, KATZ_ITENS: KATZ_ITENS,
     GDS_ITENS: GDS_ITENS, CIRSG_SIS: CIRSG_SIS, ESAS_ITENS: ESAS_ITENS, RESPONDENTE: RESPONDENTE,
     temItens: temItens, lee: lee, modulo: modulo, campoDef: campoDef, idadeEm: idadeEm, derivados: derivados, sugestao: sugestao, calcular: calcular, carg: carg,
     evalCond: evalCond, descreverCond: descreverCond, classificar: classificar, avaliar: avaliar, faltantes: faltantes, respondidos: respondidos,
@@ -2971,7 +3303,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     rows.push(['IMC (calculado)', der.imc === null ? '—' : String(der.imc).replace('.', ',') + ' kg/m²'], ['Clearance de creatinina (Cockcroft-Gault)', der.clcr === null ? '—' : String(der.clcr).replace('.', ',') + ' mL/min']);
     b.innerHTML = '<div class="card card-b"><div class="note n-info mb16">' + ic('info') + '<div>Dados da avaliação de ' + dt(a.iniciadaEm) + ' (' + esc((a.modulos.m1 || {}).atualizadoNome || '') + '). Valores clínicos variáveis devem ser confirmados a cada nova avaliação.</div></div><dl class="kv">' + rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></div>';
   }
-  function lbl(c, v) { if (c.o) { var o = c.o.filter(function (x) { return x.v === v; })[0]; if (o) return o.l; } if (c.t === 'date') return dt(v); return Array.isArray(v) ? v.join(', ') : String(v); }
+  function lbl(c, v) { if (c.o) { var o = c.o.filter(function (x) { return x.v === v; })[0]; if (o) return o.l; } if (c.t === 'date') return dt(v); if (v && typeof v === 'object' && !Array.isArray(v)) return Object.keys(v).filter(function (k) { return v[k] !== '' && v[k] !== null; }).map(function (k) { return k + ': ' + v[k]; }).join(' · '); return Array.isArray(v) ? v.join(', ') : String(v); }
   OG.lbl = lbl;
   function tAvs(b, p, avs, edit) {
     b.innerHTML = '<div class="card">' + (avs.length ? '<div class="twrap"><table class="tbl cards"><thead><tr><th>Data</th><th>Tipo</th><th>Situação</th><th>Progresso</th><th>Domínios alterados</th><th>Alertas</th><th></th></tr></thead><tbody>' + avs.map(function (a) {
@@ -3823,9 +4155,11 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       var a = params.id ? OG.get('avaliacoes', params.id) : null;
       if (!a) return listaAbertas(el);
       if (!OG.get('pacientes', a.pacienteId)) { el.innerHTML = OG.empty('lock', 'Sem acesso a esta avaliação', ''); return; }
-      if (!A || A.id !== a.id) { flushAll(); A = novoEstado(a); restaurarRascunhos(); }
-      if (params.mod) { A.mod = params.mod; params.mod = null; }
+      var novo = !A || A.id !== a.id;
+      if (novo) { flushAll(); A = novoEstado(a); restaurarRascunhos(); }
+      if (params.mod) { A.mod = params.mod; params.mod = null; novo = false; }
       A.el = el; desenhar();
+      if (novo && editavel() && !emCorrecao()) setTimeout(irProxPendente, 350);
     }
   };
 
@@ -3852,7 +4186,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       (emCorrecao() ? '<div class="note n-warn mb16">' + ic('lock') + '<div><b>Avaliação concluída em ' + dt(a.concluidaEm) + '.</b> Alterações são registradas como correção, com justificativa obrigatória e trilha de auditoria.</div></div>' : '') +
       '<div class="card"><div class="av-head"><span class="av lg">' + esc(OG.iniciais(p.nome)) + '</span><div style="flex:1;min-width:200px"><div class="row wrap" style="gap:8px"><h2 style="font-size:19px">' + esc(p.nome) + '</h2>' + OG.badge({ triagem: 'Triagem', cga: 'CGA completa', reavaliacao: 'Reavaliação' }[a.tipo], 'pri') + '</div>' +
       '<div class="small muted mt8">' + OG.idade(p.nascimento) + ' anos · ' + (p.sexo === 'F' ? 'Feminino' : 'Masculino') + ' · Pront. ' + esc(p.prontuario) + (p.diagnostico ? ' · ' + esc(p.diagnostico) : '') + '</div></div>' +
-      '<div class="row wrap" style="gap:8px">' + (ed && !emCorrecao() ? '<button class="btn" id="avSelf">' + ic('tablet') + '<span class="hide-m">Modo autorrelato</span></button>' : '') +
+      '<div class="row wrap" style="gap:8px">' + (a.tipo !== 'triagem' ? '<button class="btn' + (A.ficha ? ' pri' : '') + '" id="avFicha">' + ic('clipboard') + '<span>Ficha 1ª consulta</span></button>' : '') + (ed && !emCorrecao() ? '<button class="btn" id="avSelf">' + ic('tablet') + '<span class="hide-m">Modo autorrelato</span></button>' : '') +
       (ed && !emCorrecao() ? '<button class="btn pri" id="avConcl">' + ic('checkc') + 'Concluir avaliação</button>' : '<button class="btn" id="avRes">' + ic('chart') + 'Resultados</button>') +
       '<button class="icbtn" id="avMais" style="width:40px;border:1px solid var(--bd)">' + ic('more') + '</button></div></div>' +
       '<div class="av-prog"><div class="row" style="gap:12px"><div class="prog sp" style="height:9px"><i id="avPct" style="width:' + pct + '%"></i></div><b class="small" id="avPctT">' + nC + ' de ' + mods.length + ' módulos</b></div></div>' +
@@ -3860,6 +4194,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       '<div class="av-body"><div class="av-form"><div class="card" id="avForm"></div></div><div class="av-side" id="avSide"></div></div>';
     $$('#avGrid .modc, #avStep button', el).forEach(function (b) { b.onclick = function () { irPara(b.dataset.m); }; });
     var sf = $('#avSelf', el); if (sf) sf.onclick = iniciarAutorrelato;
+    var fh = $('#avFicha', el); if (fh) fh.onclick = function () { abrirFicha(!A.ficha); };
     var cc = $('#avConcl', el); if (cc) cc.onclick = concluirAvaliacao;
     var rs = $('#avRes', el); if (rs) rs.onclick = function () { OG.go('resultados', { av: A.id }); };
     $('#avMais', el).onclick = function () {
@@ -3886,7 +4221,8 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var pt = $('#avPctT', A.el); if (pt) pt.textContent = nC + ' de ' + mods.length + ' módulos';
   }
   function irPara(k) {
-    if (k === A.mod) return;
+    if (k === A.mod && !A.ficha) return;
+    if (A.ficha) { A.ficha = false; A.deFicha = true; tempoFicha('teste'); var fb = $('#avFicha', A.el); if (fb) fb.classList.remove('pri'); }
     flush(A.mod);
     A.mod = k;
     $$('#avStep button', A.el).forEach(function (b) { b.classList.toggle('on', b.dataset.m === k); });
@@ -3895,8 +4231,107 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var stp = $('#avStep .on', A.el); if (stp) stp.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   }
 
+  /* ----------------------- ficha de primeira consulta (3 blocos) ----------------------- */
+  function tempoFicha(novo) { var t = A.tf || (A.tf = { int: 0, teste: 0, modo: null, t0: 0 }), now = Date.now(); if (t.modo) t[t.modo] += now - t.t0; t.modo = novo; t.t0 = now; }
+  function minSeg(ms) { var s = Math.round(ms / 1000); return Math.floor(s / 60) + ' min ' + ('0' + s % 60).slice(-2) + ' s'; }
+  function abrirFicha(on) {
+    flush(A.mod);
+    if (on) { A.ficha = true; tempoFicha('int'); } else { A.ficha = false; A.deFicha = false; tempoFicha(null); }
+    var fb = $('#avFicha', A.el); if (fb) fb.classList.toggle('pri', !!on);
+    desenharModulo(); var f = $('#avForm', A.el); if (f && window.innerWidth < 1100) f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function pontoOpc(k, id, v) { var c = Engine.campoDef(k, id); if (!c || !c.o) return null; var o = c.o.filter(function (x) { return String(x.v) === String(v); })[0]; return o ? o.p : null; }
+  function quemQuando(k) { var mt = (av().modulos || {})[k] || {}; if (A.dirty[k] || A.saving[k]) return 'em preenchimento'; return mt.atualizadoNome ? esc(OG.primeiroNome(mt.atualizadoNome)) + ' · ' + dt(mt.atualizadoEm) + (mt.respondente && mt.respondente !== 'profissional' ? ' · respondente: ' + esc(mt.respondente) : '') : 'ainda não aplicado'; }
+  function fichaDados() {
+    var d = todosDados(), p = pac(), der = Engine.derivados(d, p, av().iniciadaEm), I = Engine.calcular(d, p, av().iniciadaEm).inst || {}, prot = protMapa();
+    var m1 = d.m1 || {}, m2 = d.m2 || {}, m4 = d.m4 || {}, m5 = d.m5 || {}, m8 = d.m8 || {};
+    var F = { d: d, der: der, I: I, m1: m1, m2: m2, achados: [], pend: [] };
+    // G8
+    F.g8 = I.G8 && I.G8.escore !== null && I.G8.escore !== undefined ? I.G8.escore : null;
+    if ((m2.triagem_instr || 'G8') !== 'G8') F.g8Outro = m2.triagem_instr;
+    // Lawton
+    var lsec = Engine.modulo('m4').secoes.filter(function (s) { return s.instrumento === 'LAWTON'; })[0], ajuda = [], faltL = [];
+    (lsec ? lsec.campos : []).forEach(function (c) { var pt = pontoOpc('m4', c.id, m4[c.id]); if (pt === null) faltL.push(c.l); else if (pt < 3) ajuda.push({ id: c.id, l: c.l, p: pt }); });
+    F.lawton = { escore: I.LAWTON && !faltL.length ? I.LAWTON.escore : null, ajuda: ajuda, falt: faltL };
+    // Mini-Cog
+    F.mc = (m8.cog_instr || 'MINICOG') === 'MINICOG' ? (I.MINICOG || null) : null; F.cogOutro = m8.cog_instr && m8.cog_instr !== 'MINICOG' ? m8.cog_instr : null;
+    // CARG
+    F.carg = Engine.carg(d, p, der, {}); F.cargR = F.carg.escore === null ? null : Engine.cargRisco(F.carg.escore);
+    var pc = Engine.protocoloCatalogo(m1.esquema); F.quimio = pc ? !!pc.quimio || Number(m1.num_drogas) > 0 : Number(m1.num_drogas) > 0;
+    // TUG
+    F.tug = Engine.has(m5.tug) ? Number(m5.tug) : null; F.tugProt = prot.TUG;
+    F.quedas = Engine.has(m5.quedas) ? Number(m5.quedas) : null;
+    // achados → ações
+    function ach(txt, acao, mod) { F.achados.push({ t: txt, a: acao, mod: mod }); }
+    if (F.g8 !== null && F.g8 <= 14) ach('G8 ' + F.g8 + '/17 (≤ 14)', 'Oferecer avaliação geriátrica ampla (AGA)', 'm3');
+    ajuda.forEach(function (x) { if (x.id === 'law_med') ach('Precisa de ajuda com medicação', 'Registrar quem vai auxiliar com os medicamentos', 'm1'); });
+    var outras = ajuda.filter(function (x) { return x.id !== 'law_med'; }); if (outras.length) ach('Precisa de ajuda em: ' + outras.map(function (x) { return x.l.toLowerCase(); }).join(', '), 'Avaliar suporte e cuidador (serviço social/enfermagem)', 'm11');
+    if (F.mc && F.mc.escore !== null && F.mc.escore !== undefined && F.mc.escore < 3) ach('Mini-Cog ' + F.mc.escore + '/5 (< 3)', 'Avaliar cognição com detalhe e envolver o cuidador nas orientações', 'm8');
+    if (F.cargR && F.cargR.faixa !== 'baixo') ach('CARG ' + F.carg.escore + '/23 — risco ' + F.cargR.faixa + ' (≈ ' + F.cargR.pct + '%)', 'Discutir o risco de toxicidade com a equipe e o paciente; planejar monitoramento', 'm13');
+    if (F.tug !== null && F.tug >= 12) ach('TUG ' + String(F.tug).replace('.', ',') + ' s (≥ 12 s)', 'Risco de quedas: encaminhar à fisioterapia e orientar prevenção', 'm5');
+    if (F.quedas !== null && F.quedas >= 1) ach(F.quedas + ' queda(s) em 6 meses', 'Investigar causas das quedas e revisar medicamentos', 'm5');
+    // pendências
+    if (F.g8 === null && !F.g8Outro) F.pend.push({ t: 'G8', mod: 'm2', f: I.G8 && I.G8.faltantes ? I.G8.faltantes.length + ' item(ns)' : 'não aplicado' });
+    if (F.lawton.escore === null || F.lawton.escore === undefined) F.pend.push({ t: 'Lawton', mod: 'm4', f: faltL.length && faltL.length < (lsec ? lsec.campos.length : 9) ? 'faltam: ' + faltL.join(', ') : 'não aplicado' });
+    if (!F.cogOutro && (!F.mc || F.mc.escore === null || F.mc.escore === undefined)) F.pend.push({ t: 'Mini-Cog', mod: 'm8', f: F.mc ? 'falta ' + (Engine.has(m8.mc_palavras) ? 'o desenho do relógio' : 'a evocação das 3 palavras') : 'não aplicado' });
+    if (F.carg.escore === null) F.pend.push({ t: 'CARG', mod: 'm13', f: 'faltam: ' + F.carg.itens.filter(function (i) { return i.val === null; }).map(function (i) { return i.l; }).join('; ') });
+    return F;
+  }
+  function desenharFicha() {
+    var F = fichaDados(), m1 = F.m1, m16 = modDados('m16'), plano = Array.isArray(m16.plano_acoes) ? m16.plano_acoes : [], ed = editavel() && !emCorrecao(), p = pac();
+    var f = $('#avForm', A.el);
+    function bloco(n, t, sub, corpo, aberto) { return '<details class="fbloco"' + (aberto ? ' open' : '') + '><summary><span class="fnum">' + n + '</span><div style="flex:1;min-width:0"><b>' + t + '</b><div class="xs muted">' + sub + '</div></div>' + ic('chevd', 'cv') + '</summary><div class="fcorpo">' + corpo + '</div></details>'; }
+    function linha(k, v) { return '<dt>' + k + '</dt><dd>' + (v || '<span class="muted">—</span>') + '</dd>'; }
+    function exame(id, u) { return Engine.has(m1[id]) ? String(m1[id]).replace('.', ',') + ' ' + u + (m1[id + '_data'] ? ' <span class="xs muted">(' + dt(m1[id + '_data']) + ')</span>' : ' <span class="xs" style="color:var(--ri)">sem data</span>') : ''; }
+    var auto = Engine.MODULOS.filter(function (m) { var mt = (av().modulos || {})[m.key]; return mt && mt.respondente && mt.respondente !== 'profissional'; }).map(function (m) { var mt = av().modulos[m.key]; return esc(m.curto) + ' — ' + esc(mt.respondente) + ' (' + dt(mt.atualizadoEm) + ')'; });
+    var b1 = '<dl class="kv small">' + linha('Paciente', esc(p.nome) + ' · ' + (F.der.idade === null ? '—' : F.der.idade + ' anos') + ' · ' + (p.sexo === 'F' ? 'feminino' : 'masculino')) +
+      linha('Diagnóstico', [m1.tumor_tipo, m1.histologia, (m1.metast_sitios || []).length ? 'metástases: ' + m1.metast_sitios.join(', ') : ''].filter(Boolean).map(esc).join(' · ')) +
+      linha('Estádio', m1.estagio ? esc(m1.estagio) + (m1.estad_sistema ? ' <span class="xs muted">(' + esc(m1.estad_sistema) + ')</span>' : '') + (m1.estagio_data ? ' · ' + dt(m1.estagio_data) : '') : '') +
+      linha('Tratamento', [m1.intencao, m1.linha, m1.esquema, m1.via, m1.dose === 'reduzida' ? 'dose reduzida' : m1.dose === 'padrao' ? 'dose padrão' : ''].filter(Boolean).map(esc).join(' · ')) +
+      linha('Exames', [['Hb', exame('hemoglobina', 'g/dL')], ['Creatinina', exame('creatinina', 'mg/dL')], ['Albumina', exame('albumina', 'g/dL')]].filter(function (x) { return x[1]; }).map(function (x) { return x[0] + ' ' + x[1]; }).join(' · ')) +
+      linha('Autorrelato', auto.length ? auto.join('; ') : '<span class="muted">nenhum módulo respondido pelo paciente ou cuidador</span>') + '</dl>' +
+      '<div class="row wrap mt8" style="gap:8px"><button class="btn sm" data-fgo="m1">' + ic('edit', 'sm') + 'Completar diagnóstico e tratamento</button>' + (ed && !emCorrecao() ? '<button class="btn sm ghost" id="fSelf">' + ic('tablet', 'sm') + 'Pré-consulta em autorrelato</button>' : '') + '</div>';
+    function card(t, val, max, st, txt, mod, extra, destaque) { return '<div class="fcard' + (destaque ? ' dest' : '') + '"><div class="row" style="gap:8px"><b class="small" style="flex:1">' + t + '</b>' + (st ? OG.badge(st[0], st[1]) : '') + '</div><div class="fval">' + (val === null || val === undefined ? '<span class="muted">—</span>' : val + (max ? '<small>/' + max + '</small>' : '')) + '</div><div class="xs muted">' + txt + '</div>' + (extra || '') + '<button class="btn sm mt8" data-fgo="' + mod + '">' + (val === null || val === undefined ? 'Aplicar' : 'Revisar') + ' ' + ic('chevr', 'sm') + '</button></div>'; }
+    var g8st = F.g8 === null ? null : F.g8 <= 14 ? ['≤ 14 · oferecer AGA', 'alterado'] : ['> 14', 'ok'];
+    var lw = F.lawton, lwst = lw.escore === null || lw.escore === undefined ? null : lw.ajuda.length ? [lw.ajuda.length + ' tarefa(s) com ajuda', 'risco'] : ['independente', 'ok'];
+    var mcE = F.mc && F.mc.escore !== undefined ? F.mc.escore : null, mcst = mcE === null ? null : mcE < 3 ? ['< 3 · alterado', 'alterado'] : ['≥ 3', 'ok'];
+    var cg = F.carg, cgst = cg.escore === null ? ['incompleto', 'nao_avaliado'] : [F.cargR.faixa + ' · ≈ ' + F.cargR.pct + '%', F.cargR.faixa === 'baixo' ? 'ok' : F.cargR.faixa === 'alto' ? 'alterado' : 'risco'];
+    var b2 = '<div class="fgrid">' +
+      card('G8 (triagem)', F.g8Outro ? null : F.g8, 17, g8st, F.g8Outro ? 'Triagem feita com ' + esc(F.g8Outro) + '.' : 'Faixa 0–17. ≤ 14 sugere oferecer a AGA. · ' + quemQuando('m2'), 'm2') +
+      card('Lawton (AIVD, 9 itens)', lw.escore, 27, lwst, 'Faixa 9–27. · ' + quemQuando('m4'), 'm4', lw.ajuda.length ? '<div class="small mt8"><b>Precisa de ajuda:</b> ' + lw.ajuda.map(function (x) { return '<span class="' + (x.id === 'law_med' ? 'b' : '') + '">' + esc(x.l) + (x.p === 1 ? ' (não consegue)' : ' (com ajuda)') + '</span>'; }).join(', ') + '</div>' : '') +
+      card('Mini-Cog', F.cogOutro ? null : mcE, 5, mcst, F.cogOutro ? 'Cognição avaliada com ' + esc(F.cogOutro) + '.' : 'Faixa 0–5. < 3 sinaliza alteração. · ' + quemQuando('m8'), 'm8') +
+      card('CARG (toxicidade)', cg.escore === null ? null : cg.escore, 23, cgst, 'Faixas 0–5 baixo · 6–9 intermediário · 10–23 alto. ' + esc(cg.modelo || ''), 'm13',
+        (cg.escore === null ? '<div class="small mt8">Parcial ' + cg.parcial + ' pts. <b>Falta:</b> ' + cg.itens.filter(function (i) { return i.val === null; }).map(function (i) { return '<a href="#" data-fgo="m' + i.mod + '">' + esc(i.l) + '</a>'; }).join('; ') + '</div>' : '') +
+        (F.quimio ? '<div class="xs mt8" style="color:var(--p)"><b>Recomendado:</b> quimioterapia citotóxica prevista — aplicar mesmo com G8 > 14.</div>' : ''), F.quimio) +
+      '</div><div class="row wrap mt12 small" style="gap:16px"><span><span class="muted">ECOG:</span> <b>' + (Engine.has(F.m2.ecog) ? esc(F.m2.ecog) : '—') + '</b></span><span><span class="muted">KPS:</span> <b>' + (Engine.has(F.m2.kps) ? esc(F.m2.kps) + '%' : '—') + '</b></span>' +
+      '<span><span class="muted">TUG:</span> <b>' + (F.tug === null ? '—' : String(F.tug).replace('.', ',') + ' s' + (F.tug >= 12 ? ' · risco de quedas' : '')) + '</b> <span class="xs muted">(regra ≥ 12 s' + (F.tugProt ? ', protocolo v' + esc(F.tugProt.versao) : '') + ')</span></span><span class="xs muted">ECOG, KPS e TUG são complementares.</span></div>' +
+      '<div class="row wrap mt12" style="gap:8px"><button class="btn sm ghost" id="fAGA">' + ic('bars', 'sm') + 'Abrir AGA completa (todos os módulos)</button></div>';
+    var b3 = '<h4 class="mb8">Achados e ações</h4>' + (F.achados.length ? F.achados.map(function (x, i) { var ja = plano.indexOf(x.t + ' · ' + x.a) >= 0; return '<div class="list-it" style="cursor:default"><div style="flex:1;min-width:0"><b class="small">' + esc(x.t) + '</b><div class="small">→ ' + esc(x.a) + ' <a href="#" class="xs" data-fgo="' + x.mod + '">abrir ›</a></div></div>' + (ja ? OG.badge('No plano', 'ok') : ed ? '<button class="btn sm soft" data-fac="' + i + '">Adicionar ao plano</button>' : '') + '</div>'; }).join('') : '<div class="small muted">Nenhum achado alterado até agora.</div>') +
+      '<h4 class="mt16 mb8">Instrumentos pendentes</h4>' + (F.pend.length ? F.pend.map(function (x) { return '<div class="small mb8">• <a href="#" data-fgo="' + x.mod + '"><b>' + esc(x.t) + '</b></a> — ' + esc(x.f) + '</div>'; }).join('') : '<div class="small muted">Nenhum: G8, Lawton, Mini-Cog e CARG completos.</div>') +
+      '<h4 class="mt16 mb8">Plano da equipe</h4>' + (plano.length ? '<ul class="small" style="margin:0 0 8px 18px">' + plano.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
+      '<textarea class="ta" id="fPlano" rows="3" maxlength="3000" placeholder="Narrativa do plano (opcional)"' + (ed ? '' : ' disabled') + '>' + esc(m16.plano_ficha || '') + '</textarea>' +
+      '<div class="note n-info mt8 small">' + ic('info', 'sm') + '<div>A escolha do protocolo e qualquer ajuste de dose são decisão do profissional responsável. A ficha só organiza os achados.</div></div>' +
+      '<div class="row wrap mt12" style="gap:10px">' + (ed ? '<button class="btn pri" id="fSalvar">' + ic('check') + 'Salvar plano da equipe</button>' : '') + '<span class="xs muted" id="fTempo"></span></div>';
+    f.innerHTML = '<div class="card-h"><div class="ali" style="background:var(--ps2);color:var(--p)">' + ic('clipboard') + '</div><div style="flex:1"><h3>Ficha de primeira consulta</h3><div class="xs muted">Três blocos em uma tela. Meta: 5 a 8 minutos. Os testes abrem nos módulos e voltam para cá.</div></div></div>' +
+      '<div style="padding:4px 16px 16px">' + bloco(1, 'Contexto', 'Paciente, diagnóstico, estádio, tratamento, exames e autorrelato', b1, true) + bloco(2, 'Avaliação prioritária', 'G8, Lawton, Mini-Cog e CARG', b2, true) + bloco(3, 'Síntese e plano', F.achados.length + ' achado(s) · ' + F.pend.length + ' pendência(s)', b3, true) + '</div>';
+    function tempoTxt() { var t = A.tf || { int: 0, teste: 0 }, now = Date.now(), i = t.int + (t.modo === 'int' ? now - t.t0 : 0), te = t.teste + (t.modo === 'teste' ? now - t.t0 : 0); return { i: i, te: te, txt: 'Tempo nesta ficha: ' + minSeg(i) + ' de interação + ' + minSeg(te) + ' aplicando testes' }; }
+    var ft = $('#fTempo', f); ft.textContent = tempoTxt().txt; clearInterval(A.tfTimer); A.tfTimer = setInterval(function () { if (!A.ficha || !ft.isConnected) { clearInterval(A.tfTimer); return; } ft.textContent = tempoTxt().txt; }, 5000);
+    $$('[data-fgo]', f).forEach(function (b) { b.onclick = function (e) { e.preventDefault(); irPara(b.dataset.fgo); }; });
+    var ag = $('#fAGA', f); if (ag) ag.onclick = function () { abrirFicha(false); };
+    var fs = $('#fSelf', f); if (fs) fs.onclick = iniciarAutorrelato;
+    $$('[data-fac]', f).forEach(function (b) { b.onclick = function () { var x = F.achados[+b.dataset.fac], l = plano.slice(); l.push(x.t + ' · ' + x.a); alterar('m16', 'plano_acoes', l, 'ficha de primeira consulta (confirmado)', true); desenharFicha(); }; });
+    var sv = $('#fSalvar', f); if (sv) sv.onclick = function () {
+      var t = tempoTxt(), pl = $('#fPlano', f).value.trim();
+      alterar('m16', 'plano_ficha', pl, 'manual', true);
+      alterar('m16', '_ficha_interacao_s', Math.round(t.i / 1000), 'cronometro da ficha', true);
+      alterar('m16', '_ficha_testes_s', Math.round(t.te / 1000), 'cronometro da ficha', true);
+      flush('m16'); OG.toast('Plano da equipe salvo. Tempo registrado: ' + minSeg(t.i) + ' de interação e ' + minSeg(t.te) + ' de testes.', 'ok');
+    };
+  }
+
   /* ----------------------- formulário do módulo ----------------------- */
   function desenharModulo() {
+    if (A.ficha) return desenharFicha();
     var m = Engine.modulo(A.mod), md = modDados(A.mod), meta = (av().modulos || {})[A.mod] || {}, ed = editavel() && (!emCorrecao() || A.just[A.mod]);
     var der = Engine.derivados(todosDados(), pac(), av().iniciadaEm), prev = historico(A.mod), prevD = prev ? prev.dados : {};
     var na = statusMod(A.mod) === 'nao_aplicavel';
@@ -3919,13 +4354,19 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       '<div class="only-m" id="mSum" style="padding:12px 16px 0"></div>' +
       '<div id="mSecs"' + (na ? ' style="opacity:.55;pointer-events:none"' : '') + '>' + m.secoes.map(function (s, si) { return secaoHTML(m, s, si, md, prevD, prev, ed, der); }).join('') + '</div>' +
       '<div class="av-foot"><span class="savest" id="sv"><span class="s-dot"></span><span id="svT">Salvo</span></span><div class="sp"></div>' +
-      (prevMod(m) ? '<button class="btn hide-m" id="mAnt">' + ic('chevl') + 'Anterior</button>' : '') +
+      (A.deFicha ? '<button class="btn soft" id="mFicha">' + ic('chevl') + '<span class="hide-m">Voltar à </span>ficha</button>' : '') + (prevMod(m) ? '<button class="btn hide-m" id="mAnt">' + ic('chevl') + 'Anterior</button>' : '') +
       (ed && !na && m.id !== 16 && !emCorrecao() ? '<button class="btn ghost hide-m" id="mNA">Não se aplica</button>' : '') +
       (m.id === 16 ? (editavel() && !emCorrecao() ? '<button class="btn pri" id="mFim">' + ic('checkc') + 'Concluir avaliação</button>' : '') :
         (ed && !na ? '<button class="btn pri" id="mOk">' + ic('check') + (proxMod(m) ? 'Concluir e avançar' : 'Concluir módulo') + '</button>' : (proxMod(m) ? '<button class="btn" id="mProx">Próximo ' + ic('chevr') + '</button>' : ''))) + '</div>';
     bindForm(f, m, ed, der);
     estadoSalvar();
     desenharLateral();
+  }
+  /* ao reabrir: leva ao próximo campo obrigatório pendente do módulo em que parou */
+  function irProxPendente() {
+    if (!A || A.ficha || !A.el || !A.el.isConnected) return;
+    var fl = Engine.faltantes(A.mod, modDados(A.mod));
+    for (var i = 0; i < fl.length; i++) { var q = $('.q[data-c="' + fl[i].id + '"]', A.el); if (q) { q.scrollIntoView({ behavior: 'smooth', block: 'center' }); q.classList.add('missing'); OG.toast('Continuando de onde parou: ' + fl[i].l, 'info'); return; } }
   }
   function proxMod(m) { var l = modulosDoTipo(), i = l.indexOf(m); return l[i + 1] || null; }
   function prevMod(m) { var l = modulosDoTipo(), i = l.indexOf(m); return l[i - 1] || null; }
@@ -3937,6 +4378,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     if (s.info) h += '<div class="note n-info mb12 small">' + ic('info', 'sm') + '<div>' + esc(s.info) + '</div></div>';
     if (s.bloqueado) return h + '<div class="note n-pend">' + ic('lock') + '<div><b>Instrumento bloqueado.</b> ' + esc(s.bloqueado) + '</div></div></div>';
     if (m.key === 'm1' && si === 0) h += '<dl class="kv small mb12"><dt>Idade</dt><dd>' + (der.idade === null ? '—' : der.idade + ' anos') + '</dd><dt>Sexo</dt><dd>' + (pac().sexo === 'F' ? 'Feminino' : 'Masculino') + '</dd></dl>';
+    if (m.key === 'm1' && s.campos.some(function (c) { return c.id === 'tumor_tipo'; })) h += incompatHTML(md, ed);
     h += s.campos.map(function (c) { return campoHTML(m, c, md, prevD, prev, ed, der); }).join('');
     if (m.key === 'm1' && s.titulo === 'Antropometria') h += '<div class="row wrap mt8 small" id="m1der" style="gap:16px">' + derTxt(der) + '</div>';
     if (m.key === 'm1' && s.titulo.indexOf('Exames') === 0) h += '<div class="small mt8" id="m1clcr"><span class="muted">Clearance de creatinina (Cockcroft-Gault):</span> <b>' + (der.clcr === null ? '—' : String(der.clcr).replace('.', ',') + ' mL/min') + '</b></div>';
@@ -3958,13 +4400,13 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var v = md[c.id], dis = ed ? '' : ' disabled', falt = c.req && !Engine.has(v);
     var org = (A.origens[A.mod] || {})[c.id] || '';
     var h = '<div class="q' + (A.marcarFalt && falt ? ' missing' : '') + '" data-c="' + c.id + '"><div class="ql">' + esc(c.l) + (c.req ? '<span class="req" style="color:var(--al)">*</span>' : '') + (c.u && c.t === 'num' ? '<span class="xs muted" style="font-weight:500">(' + esc(c.u) + ')</span>' : '') +
-      (c.auto ? '<span class="auto">' + (org.indexOf('sugestao') === 0 ? 'sugerido automaticamente — confirme' : 'cálculo automático disponível') + '</span>' : '') + '</div>';
+      (c.auto ? '<span class="auto">' + (Engine.has(v) && naoConfirmada(A.mod, c.id) ? 'sugerido automaticamente — confirme' : 'cálculo automático disponível') + '</span>' : '') + '</div>';
     if (c.t === 'yn' || c.t === 'radio') {
       h += '<div class="opts' + (c.t === 'yn' || c.o.length <= 2 ? ' yn' : '') + (c.o.length > 4 ? ' compact' : '') + '">' + c.o.map(function (o) { var on = String(v) === String(o.v); return '<label class="opt' + (on ? ' on' : '') + (ed ? '' : ' dis') + '"><input type="radio" name="' + c.id + '" value="' + esc(o.v) + '"' + (on ? ' checked' : '') + dis + '><span class="rd"></span><span class="tx">' + esc(o.l) + '</span>' + (o.p !== undefined && m.key !== 'm1' && c.t === 'radio' && c.o.some(function (x) { return x.p; }) ? '<span class="pt">' + String(o.p).replace('.', ',') + '</span>' : '') + '</label>'; }).join('') + '</div>';
     } else if (c.t === 'select') {
       h += '<select class="sel" data-f="' + c.id + '"' + dis + ' style="max-width:520px"><option value="">Selecione...</option>' + c.o.map(function (o) { return '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.l) + '</option>'; }).join('') + '</select>';
     } else if (c.t === 'num') {
-      h += '<div class="row" style="gap:10px;max-width:320px"><input class="inp" data-f="' + c.id + '" type="number" inputmode="decimal" step="' + (c.step || 1) + '" min="' + c.min + '" max="' + c.max + '" value="' + esc(v === undefined ? '' : v) + '"' + dis + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + '>' + (c.u ? '<span class="small muted nowrap">' + esc(c.u) + '</span>' : '') + '</div><div class="ferr" data-err="' + c.id + '"></div>';
+      h += '<div class="row" style="gap:10px;max-width:' + (c.crono ? 460 : 320) + 'px"><input class="inp" data-f="' + c.id + '" type="text" inputmode="' + ((c.step || 1) < 1 ? 'decimal' : 'numeric') + '" autocomplete="off" value="' + esc(v === undefined ? '' : String(v).replace('.', ',')) + '"' + dis + ' placeholder="' + esc(c.ph || (c.min + ' a ' + c.max)) + '">' + (c.u ? '<span class="small muted nowrap">' + esc(c.u) + '</span>' : '') + (c.crono && ed ? '<button class="btn sm" data-crono="' + c.id + '">' + ic('play', 'sm') + 'Cronometrar</button>' : '') + '</div><div class="ferr" data-err="' + c.id + '"></div>';
     } else if (c.t === 'text') {
       var sgt = ed ? unicos((c.sug || []).concat(sugestoesTexto(m.key, c.id))) : [];
       h += '<input class="inp" data-f="' + c.id + '" value="' + esc(v || '') + '"' + dis + (c.ph ? ' placeholder="' + esc(c.ph) + '"' : '') + ' maxlength="300"' + (sgt.length ? ' list="dl_' + c.id + '" autocomplete="off"' : '') + '>' +
@@ -3976,10 +4418,19 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     } else if (c.t === 'multi') {
       var arr = Array.isArray(v) ? v : [];
       h += '<div class="row wrap" style="gap:14px">' + c.o.map(function (o) { return '<label class="chk"><input type="checkbox" data-multi="' + c.id + '" value="' + esc(o.v) + '"' + (arr.indexOf(o.v) >= 0 ? ' checked' : '') + dis + '>' + esc(o.l) + '</label>'; }).join('') + '</div>';
-    } else if (c.t === 'meds') h += medsHTML(md, ed);
+    } else if (c.t === 'escolha') h += escolhaHTML(c, md, ed);
+    else if (c.t === 'chips') h += chipsHTML(c, md, ed);
+    else if (c.t === 'estcomp') h += estcompHTML(md, ed);
+    else if (c.t === 'meds') h += medsHTML(md, ed);
     else if (c.t === 'comorbs') h += comorbsHTML(md, ed);
     else if (c.t === 'carg') h += '<div id="cargBox">' + cargHTML() + '</div>';
     else if (c.t === 'resultado') h += resultadoHTML();
+    if (c.outro && (c.t === 'radio' || c.t === 'multi')) {
+      var ov = c.o.map(function (o) { return String(o.v); }), escritos = (Array.isArray(v) ? v : Engine.has(v) ? [v] : []).filter(function (x) { return ov.indexOf(String(x)) < 0; });
+      if (escritos.length) h += '<div class="small mt8">' + ic('edit', 'sm') + ' Escrito: ' + escritos.map(function (x) { return '<b>' + esc(x) + '</b>' + (ed ? ' <button class="btn sm ghost" data-outrodel="' + c.id + '" data-v="' + esc(x) + '">remover</button>' : ''); }).join(' · ') + '</div>';
+      if (ed) h += abertos()[c.id] === 'outro' ? '<div class="row wrap mt8" style="gap:8px"><input class="inp" data-outrotx="' + c.id + '" placeholder="Escreva aqui" maxlength="200" style="max-width:360px;flex:1"><button class="btn sm pri" data-outrook="' + c.id + '">Usar</button></div>'
+        : '<div class="mt8"><button class="btn sm ghost" data-outro="' + c.id + '">' + ic('edit', 'sm') + ' ' + esc(Engine.OUTRO) + '</button></div>';
+    }
     if (c.help) h += '<div class="hint xs muted mt8">' + esc(c.help) + '</div>';
     if (c.id === 'tumor_gigu' && md.tumor_tipo && !Engine.has(v) && Engine.SUGESTAO_GIGU[md.tumor_tipo] && ed) h += '<div class="prev">' + ic('sparkles', 'sm') + ' Sugestão pelo tipo de tumor: Sim <button data-sug="sim">Usar</button></div>';
     // valor anterior (reaproveitamento com confirmação)
@@ -3991,17 +4442,102 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     return h + '</div>';
   }
 
+  /* --- cadastro oncológico dependente: botões, busca e "Outro — escrever" --- */
+  function abertos() { return A.abrir || (A.abrir = {}); }
+  function ehIncompat(md, id, v) { return Engine.incompatOnco(md).some(function (x) { return x.campo === id && (v === undefined || x.valor === v); }); }
+  function escolhaHTML(c, md, ed) {
+    var ops = Engine.opcoesOnco(c.esc, md), v = md[c.id], tem = Engine.has(v), conhecida = ops.filter(function (o) { return o.v === v; })[0], ab = abertos()[c.id];
+    var h = '';
+    if (tem && ab !== 'lista' && ab !== 'outro') {
+      h += '<div class="escsel' + (ehIncompat(md, c.id) ? ' incomp' : '') + '">' + ic(conhecida ? 'check' : 'edit', 'sm') + '<div style="flex:1;min-width:0"><b>' + esc(conhecida ? conhecida.l : v) + '</b>' +
+        (conhecida && conhecida.versao ? '<span class="xs muted"> · versão ' + esc(conhecida.versao) + '</span>' : '') + (conhecida && conhecida.d ? '<span class="xs muted"> · ' + esc(conhecida.d) + '</span>' : '') +
+        (!conhecida ? '<div class="xs muted">' + (ehIncompat(md, c.id) ? 'Opção do catálogo que não vale para o local/histologia atuais' : 'Escrito pelo profissional (fora do catálogo)') + '</div>' : '') +
+        (conhecida && conhecida.ok === false ? '<div class="xs" style="color:var(--ri)">Fora dos critérios do catálogo: ' + esc(conhecida.motivo) + '</div>' : '') + '</div>' +
+        (ed && naoConfirmada(A.mod, c.id) ? '<button class="btn sm soft" data-esc="' + c.id + '" data-escv="' + esc(v) + '">Confirmar</button>' : '') + (ed ? '<button class="btn sm ghost" data-escab="' + c.id + '">Trocar</button>' : '') + '</div>';
+      if (ehIncompat(md, c.id)) h += '<div class="ferr">Não combina com o local do tumor ou a histologia atuais. Revise.</div>';
+      return h;
+    }
+    if (!ed) return '<div class="small muted">—</div>';
+    var curto = ops.length <= 8 && c.esc !== 'esquema';
+    if (ab !== 'outro') {
+      if (curto) h += '<div class="pills wrap">' + ops.map(function (o) { return '<button class="pill' + (o.v === v ? ' on' : '') + '" data-escv="' + esc(o.v) + '" data-esc="' + c.id + '">' + esc(o.l) + '</button>'; }).join('') + '</div>';
+      else {
+        var okL = ops.filter(function (o) { return o.ok !== false; }), foraL = ops.filter(function (o) { return o.ok === false; });
+        function item(o) { return '<button class="escit' + (o.ok === false ? ' fora' : '') + (o.v === v ? ' on' : '') + '" data-escv="' + esc(o.v) + '" data-esc="' + c.id + '" data-txt="' + esc(String(o.l + ' ' + (o.d || '') + ' ' + (o.motivo || '')).toLowerCase()) + '"><span>' + esc(o.l) + '</span>' + (o.versao ? '<small>versão ' + esc(o.versao) + '</small>' : '') + (o.d ? '<small>' + esc(o.d) + '</small>' : '') + (o.ok === false ? '<small class="mot">' + esc(o.motivo) + '</small>' : '') + '</button>'; }
+        h += '<input class="inp escbusca" data-busca="' + c.id + '" placeholder="Buscar ' + (c.esc === 'esquema' ? 'protocolo, droga ou sigla' : 'na lista') + '..." autocomplete="off" style="max-width:520px">' +
+          '<div class="esclist" data-lista="' + c.id + '">' + okL.map(item).join('') +
+          (foraL.length ? '<div class="xs muted escsep">Fora dos critérios informados (' + foraL.length + ') — escolha só se a equipe decidir</div>' + foraL.map(item).join('') : '') + '</div>';
+        if (c.esc === 'esquema') h += '<div class="xs muted mt8">' + esc(Engine.CATALOGO_VERSAO) + '. Filtrado por local, histologia, intenção, linha e biomarcadores. A escolha do protocolo e da dose é decisão do profissional.</div>';
+      }
+    }
+    h += '<div class="row wrap mt8" style="gap:8px">' + (ab === 'outro' ? '<input class="inp" data-outrotx="' + c.id + '" placeholder="Escreva aqui" value="' + esc(tem && !conhecida ? v : '') + '" maxlength="200" style="max-width:420px;flex:1"><button class="btn sm pri" data-outrook="' + c.id + '">Usar</button><button class="btn sm ghost" data-escab="' + c.id + '" data-para="lista">Voltar à lista</button>'
+      : '<button class="pill" data-outro="' + c.id + '">' + ic('edit', 'sm') + ' ' + esc(Engine.OUTRO) + '</button>') + (tem ? '<button class="btn sm ghost" data-escab="' + c.id + '" data-para="">Cancelar</button>' : '') + '</div>';
+    return h;
+  }
+  function chipsHTML(c, md, ed) {
+    var ops = Engine.opcoesOnco(c.esc, md), arr = Array.isArray(md[c.id]) ? md[c.id] : [], vs = ops.map(function (o) { return o.v; });
+    var extras = arr.filter(function (x) { return vs.indexOf(x) < 0; });
+    var h = (ops.length || c.esc !== 'biomarcadores' ? '' : '<div class="xs muted mb8">' + (md.tumor_tipo ? 'Sem biomarcadores de rotina no catálogo para este local.' : 'Escolha o local do tumor para ver os biomarcadores.') + '</div>') +
+      '<div class="pills wrap">' + ops.map(function (o) { return '<button class="pill' + (arr.indexOf(o.v) >= 0 ? ' on' : '') + '" data-chip="' + c.id + '" data-v="' + esc(o.v) + '"' + (ed ? '' : ' disabled') + '>' + esc(o.l) + '</button>'; }).join('') +
+      extras.map(function (x) { var inc = ehIncompat(md, c.id, x); return '<button class="pill on' + (inc ? ' incomp' : '') + '" data-chip="' + c.id + '" data-v="' + esc(x) + '"' + (ed ? '' : ' disabled') + ' title="' + (inc ? 'Não se aplica ao local atual' : 'Escrito pelo profissional') + '">' + esc(x) + ' ✕</button>'; }).join('') + '</div>';
+    if (ed) h += '<div class="row wrap mt8" style="gap:8px"><input class="inp" data-chiptx="' + c.id + '" placeholder="' + esc(Engine.OUTRO) + '" maxlength="120" style="max-width:320px;flex:1"><button class="btn sm" data-chipadd="' + c.id + '">' + ic('plus', 'sm') + 'Adicionar</button></div>';
+    return h;
+  }
+  function estcompHTML(md, ed) {
+    var comps = Engine.componentesPara(md), v = md.estad_comp || {};
+    if (!md.estad_sistema) return '<div class="xs muted">Escolha o sistema de estadiamento para ver só os componentes que se aplicam.</div>';
+    if (!comps.length) return '<div class="xs muted">Este sistema não tem componentes separados: escolha o estádio direto abaixo.</div>';
+    return comps.map(function (cp) {
+      return '<div class="estc"><span class="small b">' + esc(cp[0]) + '</span><div class="pills wrap">' + cp[1].map(function (o) { return '<button class="pill sm' + (v[cp[0]] === o ? ' on' : '') + '" data-ec="' + esc(cp[0]) + '" data-v="' + esc(o) + '"' + (ed ? '' : ' disabled') + '>' + esc(o) + '</button>'; }).join('') + '</div></div>';
+    }).join('');
+  }
+  function incompatHTML(md, ed) {
+    var l = Engine.incompatOnco(md); if (!l.length || md._revisado === Engine.assinaturaIncompat(l)) return '';
+    return '<div class="note n-warn mb12" id="oncInc">' + ic('alert') + '<div style="flex:1"><b>Revise antes de confirmar:</b> o local do tumor ou a histologia mudou e estas escolhas não combinam mais. Os outros dados foram mantidos.<ul class="small" style="margin:6px 0 0 18px">' +
+      l.map(function (x) { return '<li>' + esc(x.nome) + ': <b>' + esc(x.valor) + '</b></li>'; }).join('') + '</ul>' +
+      (ed ? '<div class="row wrap mt8" style="gap:8px"><button class="btn sm pri" id="oncLimpar">Limpar as incompatíveis</button><button class="btn sm ghost" id="oncManter">Manter assim e confirmar</button></div>' : '') + '</div></div>';
+  }
+  function bindOnco(f) {
+    function redesenhar(id) { sugestoesVivas(A.mod, id, true); var sc = $('#content').scrollTop; desenharModulo(); $('#content').scrollTop = sc; }
+    function escolher(id, v, origem) { var cd = campo(id); if (cd && cd.t === 'multi') { var arr = (Array.isArray(modDados(A.mod)[id]) ? modDados(A.mod)[id] : []).slice(); if (arr.indexOf(v) < 0) arr.push(v); v = arr; } abertos()[id] = ''; alterar(A.mod, id, v, origem || 'manual', true); redesenhar(id); }
+    $$('[data-outrodel]', f).forEach(function (b) { b.onclick = function () { var id = b.dataset.outrodel, cur = modDados(A.mod)[id]; alterar(A.mod, id, Array.isArray(cur) ? cur.filter(function (x) { return x !== b.dataset.v; }) : '', 'manual', true); redesenhar(id); }; });
+    $$('[data-escv]', f).forEach(function (b) { b.onclick = function () { escolher(b.dataset.esc, b.dataset.escv); }; });
+    $$('[data-escab]', f).forEach(function (b) { b.onclick = function () { abertos()[b.dataset.escab] = b.dataset.para === undefined ? 'lista' : b.dataset.para; redesenhar(b.dataset.escab); var bi = $('[data-busca="' + b.dataset.escab + '"]', A.el); if (bi) bi.focus(); }; });
+    $$('[data-outro]', f).forEach(function (b) { b.onclick = function () { abertos()[b.dataset.outro] = 'outro'; redesenhar(b.dataset.outro); var t = $('[data-outrotx="' + b.dataset.outro + '"]', A.el); if (t) t.focus(); }; });
+    $$('[data-outrook]', f).forEach(function (b) { var id = b.dataset.outrook, t = $('[data-outrotx="' + id + '"]', f);
+      var go = function () { var x = t.value.trim(); if (!x) { t.focus(); return; } escolher(id, x, 'escrito pelo profissional'); };
+      b.onclick = go; t.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } }; });
+    $$('[data-busca]', f).forEach(function (i) { i.oninput = function () { var q = i.value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), l = $('[data-lista="' + i.dataset.busca + '"]', f);
+      $$('.escit', l).forEach(function (b) { var t = b.dataset.txt.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); b.style.display = !q || q.split(/\s+/).every(function (w) { return t.indexOf(w) >= 0; }) ? '' : 'none'; }); };
+      i.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); var vis = $$('.escit', $('[data-lista="' + i.dataset.busca + '"]', f)).filter(function (b) { return b.style.display !== 'none'; }); if (vis.length === 1) vis[0].click(); } }; });
+    $$('[data-chip]', f).forEach(function (b) { b.onclick = function () { var id = b.dataset.chip, md = modDados(A.mod), arr = (Array.isArray(md[id]) ? md[id] : []).slice(), i = arr.indexOf(b.dataset.v); if (i >= 0) arr.splice(i, 1); else arr.push(b.dataset.v); alterar(A.mod, id, arr, 'manual', true); redesenhar(id); }; });
+    $$('[data-chipadd]', f).forEach(function (b) { var id = b.dataset.chipadd, t = $('[data-chiptx="' + id + '"]', f);
+      var go = function () { var x = t.value.trim(); if (!x) return; var md = modDados(A.mod), arr = (Array.isArray(md[id]) ? md[id] : []).slice(); if (arr.indexOf(x) < 0) arr.push(x); alterar(A.mod, id, arr, 'manual', true); redesenhar(id); };
+      b.onclick = go; t.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } }; });
+    $$('[data-ec]', f).forEach(function (b) { b.onclick = function () { var md = modDados(A.mod), o = Object.assign({}, md.estad_comp || {}); if (o[b.dataset.ec] === b.dataset.v) delete o[b.dataset.ec]; else o[b.dataset.ec] = b.dataset.v; alterar(A.mod, 'estad_comp', Object.keys(o).length ? o : '', 'manual', true); redesenhar('estad_comp'); }; });
+    var lp = $('#oncLimpar', f); if (lp) lp.onclick = function () { var md = modDados(A.mod);
+      Engine.incompatOnco(md).forEach(function (x) {
+        if (x.campo === 'biomarcadores') { var a = (md.biomarcadores || []).filter(function (b) { return b !== x.valor; }); alterar(A.mod, 'biomarcadores', a, 'revisão de incompatíveis', true); }
+        else if (x.campo === 'estad_comp') { var o = Object.assign({}, md.estad_comp || {}); delete o[x.nome.replace(/^Componente /, '')]; alterar(A.mod, 'estad_comp', Object.keys(o).length ? o : '', 'revisão de incompatíveis', true); }
+        else alterar(A.mod, x.campo, '', 'revisão de incompatíveis', true);
+      }); OG.toast('Escolhas incompatíveis removidas. Escolha de novo nos campos marcados.', 'ok'); redesenhar('tumor_tipo'); };
+    var mt = $('#oncManter', f); if (mt) mt.onclick = function () { var md = modDados(A.mod); alterar(A.mod, '_revisado', Engine.assinaturaIncompat(Engine.incompatOnco(md)), 'revisão de incompatíveis (mantidas)', true); redesenhar('_revisado'); };
+  }
+
   /* --- editores estruturados --- */
+  var UN_MED = ['mg', 'mcg', 'g', 'UI', 'mL', 'gotas', 'comprimido(s)', 'cápsula(s)', 'sachê', 'jato/puff', 'adesivo', 'ampola'];
+  var FREQ_MED = ['1x ao dia (manhã)', '1x ao dia (noite)', '12/12 h', '8/8 h', '6/6 h', '4/4 h', 'Em jejum', 'Junto às refeições', 'Se necessário', '1x por semana', 'Dias alternados', 'Ciclo conforme protocolo'];
+  var QUEM_MED = ['O próprio paciente', 'Cuidador / familiar', 'Paciente com supervisão', 'Equipe de saúde'];
   var TIPOS_MED = ['Uso contínuo', 'Se necessário', 'Fitoterápico', 'Suplemento', 'Quimioterapia / oncológico'];
   function medsHTML(md, ed) {
     var l = md.meds || [], dis = ed ? '' : ' disabled';
     var n = l.filter(function (x) { return x && String(x.nome || '').trim(); }).length;
     return '<div class="row mb12" style="gap:10px"><div class="scorebig"><b>' + n + '</b><span>medicamento(s)</span></div>' + (n >= 10 ? OG.badge('Polifarmácia excessiva (≥ 10)', 'alterado') : n >= 5 ? OG.badge('Polifarmácia (≥ 5)', 'risco') : (md.meds ? OG.badge('< 5 medicamentos', 'ok') : '')) + '</div>' +
       '<div id="medL">' + l.map(function (x, i) {
-        return '<div class="medrow" data-i="' + i + '"><input class="inp" data-mk="nome" placeholder="Medicamento" value="' + esc(x.nome || '') + '"' + dis + '><input class="inp" data-mk="dose" placeholder="Dose" value="' + esc(x.dose || '') + '"' + dis + '><input class="inp" data-mk="posologia" placeholder="Posologia" value="' + esc(x.posologia || '') + '"' + dis + '><input class="inp" data-mk="indicacao" placeholder="Indicação" value="' + esc(x.indicacao || '') + '"' + dis + '>' +
+        return '<div class="medrow" data-i="' + i + '"><input class="inp" data-mk="nome" placeholder="Medicamento (digite para buscar)" list="dlMedNome" autocomplete="off" value="' + esc(x.nome || '') + '"' + dis + '><div class="row" style="gap:4px"><input class="inp" data-mk="dose_val" inputmode="decimal" placeholder="Dose" value="' + esc(x.dose_val !== undefined ? x.dose_val : (x.dose_un ? '' : (x.dose || ''))) + '"' + dis + ' style="min-width:0"><select class="sel" data-mk="dose_un"' + dis + ' style="min-width:0;max-width:96px"><option value="">un.</option>' + UN_MED.map(function (t) { return '<option' + (x.dose_un === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div><input class="inp" data-mk="posologia" placeholder="Frequência" list="dlFreq" autocomplete="off" value="' + esc(x.posologia || '') + '"' + dis + '><input class="inp" data-mk="indicacao" placeholder="Indicação" value="' + esc(x.indicacao || '') + '"' + dis + '>' +
           '<select class="sel" data-mk="tipo"' + dis + '><option value="">Tipo</option>' + TIPOS_MED.map(function (t) { return '<option' + (x.tipo === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>' + (ed ? '<button class="icbtn" data-del="' + i + '" title="Remover">' + ic('trash', 'sm') + '</button>' : '<span></span>') +
-          '<div class="flags"><label class="chk"><input type="checkbox" data-mk="beers"' + (x.beers ? ' checked' : '') + dis + '>Critério de Beers</label><label class="chk"><input type="checkbox" data-mk="stopp"' + (x.stopp ? ' checked' : '') + dis + '>STOPP/START</label><label class="chk"><input type="checkbox" data-mk="interacao"' + (x.interacao ? ' checked' : '') + dis + '>Interação relevante verificada</label></div></div>';
-      }).join('') + '</div>' +
+          '<div class="flags"><select class="sel" data-mk="quem"' + dis + ' style="max-width:230px;height:32px"><option value="">Quem administra?</option>' + QUEM_MED.map(function (t) { return '<option' + (x.quem === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select><label class="chk"><input type="checkbox" data-mk="beers"' + (x.beers ? ' checked' : '') + dis + '>Critério de Beers</label><label class="chk"><input type="checkbox" data-mk="stopp"' + (x.stopp ? ' checked' : '') + dis + '>STOPP/START</label><label class="chk"><input type="checkbox" data-mk="interacao"' + (x.interacao ? ' checked' : '') + dis + '>Interação relevante verificada</label></div></div>';
+      }).join('') + '</div>' + (ed ? '<datalist id="dlFreq">' + FREQ_MED.map(function (t) { return '<option value="' + t + '">'; }).join('') + '</datalist><datalist id="dlMedNome">' + nomesMeds().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>' : '') +
       (ed ? '<div class="row wrap" style="gap:8px"><button class="btn sm" id="medAdd">' + ic('plus') + 'Adicionar medicamento</button>' + (!md.meds ? '<button class="btn sm ghost" id="medZero">Paciente não usa medicamentos</button>' : '') + '</div>' : '');
   }
   function comorbsHTML(md, ed) {
@@ -4010,6 +4546,8 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       (ed ? '<datalist id="dlCmNome">' + Engine.CID_COMORB.map(function (c) { return '<option value="' + esc(c[1]) + '">' + esc(c[0]) + '</option>'; }).join('') + '</datalist><datalist id="dlCmCid">' + Engine.CID_COMORB.map(function (c) { return '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>'; }).join('') + '</datalist>' +
         '<div class="row wrap" style="gap:8px"><button class="btn sm" id="cmAdd">' + ic('plus') + 'Adicionar comorbidade</button>' + (cmFaltam(md).length ? '<button class="btn sm ghost" id="cmTrazer">' + ic('sparkles', 'sm') + 'Trazer as condições marcadas "Sim" acima (' + cmFaltam(md).length + ')</button>' : '') + '</div>' : '');
   }
+  /* nomes de medicamentos já usados no serviço (autocompletar) */
+  function nomesMeds() { var c = {}; S.data.avaliacoes.forEach(function (a) { var l = a.dados && a.dados.m7 && a.dados.m7.meds; if (Array.isArray(l)) l.forEach(function (x) { var n = String(x && x.nome || '').trim(); if (n) c[n] = (c[n] || 0) + 1; }); }); return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }).slice(0, 300); }
   function cidPorNome(nome) { var x = String(nome || '').trim().toLowerCase(); for (var i = 0; i < Engine.CID_COMORB.length; i++) if (Engine.CID_COMORB[i][1].toLowerCase() === x) return Engine.CID_COMORB[i][0]; return ''; }
   function nomePorCid(cid) { var x = String(cid || '').trim().toUpperCase(); for (var i = 0; i < Engine.CID_COMORB.length; i++) if (Engine.CID_COMORB[i][0] === x) return Engine.CID_COMORB[i][1]; return ''; }
   function cmFaltam(md) {
@@ -4051,6 +4589,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var cr = $('#mCorr', f); if (cr) cr.onclick = function () { OG.confirm('Esta avaliação já foi concluída. Descreva o motivo da correção (ficará na auditoria).', { title: 'Corrigir módulo', input: 'Justificativa', inputReq: true, ok: 'Habilitar correção' }).then(function (v) { if (v) { A.just[A.mod] = v; desenharModulo(); } }); };
     var reab = $('#mReab', f); if (reab) reab.onclick = function () { var md = modDados(A.mod); delete md._na_motivo; A.forcarStatus = null; alterar(A.mod, '_na_motivo', '', 'manual', true); salvar(A.mod, { reabrir: true }); };
     var pa = $('#mPrevAll', f); if (pa) pa.onclick = usarTodosAnteriores;
+    bindOnco(f);
     $$('[data-lote]', f).forEach(function (b) { b.onclick = function () {
       var s = m.secoes[+b.dataset.lote], md = modDados(A.mod), l = vaziosLote(s, md); if (!l.length) return;
       l.forEach(function (c) { md[c.id] = c.nl; marcar(A.mod, c.id, 'lote: sem alteração'); });
@@ -4082,16 +4621,21 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
       };
       i.oninput = OG.debounce(h, i.type === 'date' ? 10 : 350); i.onchange = h;
     });
-    $$('input[data-multi]', f).forEach(function (i) { i.onchange = function () { var arr = $$('input[data-multi="' + i.dataset.multi + '"]:checked', f).map(function (x) { return x.value; }); alterar(A.mod, i.dataset.multi, arr, 'manual'); }; });
+    $$('input[data-multi]', f).forEach(function (i) { i.onchange = function () { var arr = $$('input[data-multi="' + i.dataset.multi + '"]:checked', f).map(function (x) { return x.value; }), cd = campo(i.dataset.multi), cur = modDados(A.mod)[i.dataset.multi]; if (cd && Array.isArray(cur)) cur.forEach(function (x) { if (!cd.o.some(function (o) { return o.v === x; }) && arr.indexOf(x) < 0) arr.push(x); }); alterar(A.mod, i.dataset.multi, arr, 'manual'); }; });
     $$('[data-sug]', f).forEach(function (b) { b.onclick = function () { alterar(A.mod, 'tumor_gigu', b.dataset.sug, 'sugestao pelo tipo de tumor (confirmada)', true); desenharModulo(); }; });
     $$('[data-prev]', f).forEach(function (b) { b.onclick = function () { var prev = historico(A.mod), k = b.dataset.prev; if (!prev || !Engine.has(prev.dados[k])) return; alterar(A.mod, k, JSON.parse(JSON.stringify(prev.dados[k])), 'reaproveitado da avaliação de ' + dt(prev.quando[k]) + ' (confirmado)', true); desenharModulo(); }; });
     $$('[data-goto]', f).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); irPara(a.dataset.goto); }; });
+    $$('[data-crono]', f).forEach(function (b) { b.onclick = function () {
+      var id = b.dataset.crono, inp = $('[data-f="' + id + '"]', f);
+      if (!b._t0) { b._t0 = Date.now(); b.classList.add('pri'); b.innerHTML = ic('check', 'sm') + 'Parar'; b._iv = setInterval(function () { inp.value = ((Date.now() - b._t0) / 1000).toFixed(1).replace('.', ','); }, 100); }
+      else { clearInterval(b._iv); var s = Math.round((Date.now() - b._t0) / 100) / 10; b._t0 = 0; b.classList.remove('pri'); b.innerHTML = ic('play', 'sm') + 'Cronometrar de novo'; inp.value = String(s).replace('.', ','); alterar(A.mod, id, String(s), 'cronômetro do aplicativo'); }
+    }; });
     // medicamentos
     var ml = $('#medL', f);
     if (ml) {
       $$('.medrow', ml).forEach(function (r) {
         $$('[data-mk]', r).forEach(function (i) {
-          var h = function () { var md = modDados(A.mod), l = md.meds || (md.meds = []), x = l[+r.dataset.i]; x[i.dataset.mk] = i.type === 'checkbox' ? i.checked : i.value; alterar(A.mod, 'meds', l, 'manual', true); if (i.dataset.mk === 'nome' || i.type === 'checkbox') atualizarMedsResumo(); };
+          var h = function () { var md = modDados(A.mod), l = md.meds || (md.meds = []), x = l[+r.dataset.i]; x[i.dataset.mk] = i.type === 'checkbox' ? i.checked : i.value; if (i.dataset.mk === 'dose_val' || i.dataset.mk === 'dose_un') x.dose = (String(x.dose_val || '').trim() + ' ' + (x.dose_un || '')).trim(); alterar(A.mod, 'meds', l, 'manual', true); if (i.dataset.mk === 'nome' || i.type === 'checkbox') atualizarMedsResumo(); };
           i.oninput = OG.debounce(h, 300); i.onchange = h;
         });
       });
@@ -4119,6 +4663,7 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     var ok = $('#mOk', f); if (ok) ok.onclick = function () { concluirModulo(ok); };
     var pr = $('#mProx', f); if (pr) pr.onclick = function () { irPara(proxMod(m).key); };
     var an = $('#mAnt', f); if (an) an.onclick = function () { irPara(prevMod(m).key); };
+    var vf = $('#mFicha', f); if (vf) vf.onclick = function () { abrirFicha(true); };
     var nab = $('#mNA', f); if (nab) nab.onclick = naoAplicavel;
     var fim = $('#mFim', f); if (fim) fim.onclick = concluirAvaliacao;
     $('#sv', f).onclick = function () { if (A.fail[A.mod]) salvar(A.mod); };
@@ -4129,7 +4674,14 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
   }
 
   /* alteração de valor: guarda local, recalcula e agenda autosave */
-  function marcar(k, id, origem, silencioso) { (A.origens[k] || (A.origens[k] = {}))[id] = origem; if (!silencioso) A.dirty[k] = true; }
+  function marcar(k, id, origem, silencioso) {
+    (A.origens[k] || (A.origens[k] = {}))[id] = origem; if (!silencioso) A.dirty[k] = true;
+    // sugestão automática ainda não confirmada fica registrada nos dados (sobrevive ao salvamento e à reabertura)
+    if (id.charAt(0) === '_') return; var md = modDados(k), sg = md._sug || {};
+    if (String(origem || '').indexOf('sugestao automatica') === 0) sg[id] = 1; else delete sg[id];
+    if (Object.keys(sg).length) md._sug = sg; else delete md._sug;
+  }
+  function naoConfirmada(k, id) { var o = String(((A.origens[k] || {})[id]) || ''); return o.indexOf('sugestao automatica') === 0 || !!(modDados(k)._sug || {})[id]; }
   function alterar(k, id, val, origem, semRedesenho) {
     var md = modDados(k);
     if (val === '' || val === null || (Array.isArray(val) && !val.length && id !== 'meds')) delete md[id]; else md[id] = val;
@@ -4155,19 +4707,20 @@ var OG = window.OG = { V: {}, S: { data: {}, dirty: {} } };
     agendar(k);
   }
   /* sugestões que dependem de outra resposta do mesmo módulo: preenche só campos vazios ou ainda não confirmados */
-  function sugestoesVivas(k, origemId) {
+  function sugestoesVivas(k, origemId, semDesenho) {
     if (k !== A.mod || !editavel()) return;
     var m = Engine.modulo(k), md = modDados(k), ori = A.origens[k] || {}, mud = [];
-    var cdef = Engine.campoDef(k, origemId); if (cdef && cdef.auto) return;
     var der = Engine.derivados(todosDados(), pac(), av().iniciadaEm), d = todosDados();
     m.secoes.forEach(function (s) { s.campos.forEach(function (c) {
       if (!c.auto || c.id === origemId) return;
-      var livre = !Engine.has(md[c.id]) || String(ori[c.id] || '').indexOf('sugestao automatica') === 0;
+      var livre = !Engine.has(md[c.id]) || naoConfirmada(k, c.id);
       if (!livre) return;
       var sg = Engine.sugestao(c.auto, der, d);
       if (sg && String(sg) !== String(md[c.id])) { md[c.id] = sg; marcar(k, c.id, 'sugestao automatica (' + c.auto + ')'); mud.push(c); }
+      else if (!sg && Engine.has(md[c.id]) && naoConfirmada(k, c.id)) { delete md[c.id]; marcar(k, c.id, 'sugestao removida'); mud.push(c); }
     }); });
     if (!mud.length) return;
+    if (semDesenho) { A.dirty[k] = true; guardarRascunho(k); return; }
     var f = $('#avForm', A.el), prev = historico(k), prevD = prev ? prev.dados : {}, depende = false;
     mud.forEach(function (c) {
       var q = $('.q[data-c="' + c.id + '"]', f); if (q) q.outerHTML = campoHTML(m, c, md, prevD, prev, true, der);
